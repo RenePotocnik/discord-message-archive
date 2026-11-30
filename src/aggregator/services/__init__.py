@@ -1,0 +1,1 @@
+"""Service layer: pure decision logic separated from I/O."""

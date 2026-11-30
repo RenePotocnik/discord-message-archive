@@ -1,0 +1,198 @@
+"""``/aggregator`` command group (V1 configuration commands).
+
+All commands are guild-only and require ``manage_guild`` (administrators
+imply it). ``default_permissions`` is a hint; ``has_permissions`` enforces
+at runtime.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Union
+
+import discord
+from discord import app_commands
+
+from ..repository.config_repo import ConfigRepository
+from ..services.eligibility import is_monitorable_type
+
+logger = logging.getLogger(__name__)
+
+# Channel types accepted by include/exclude options. Non-monitorable types
+# (voice/stage/category) are rejected at runtime with a friendly message.
+ChannelT = Union[
+    discord.TextChannel,
+    discord.ForumChannel,
+    discord.Thread,
+    discord.VoiceChannel,
+    discord.StageChannel,
+    discord.CategoryChannel,
+]
+
+_MANAGE = app_commands.checks.has_permissions(manage_guild=True)
+_GUILD_ONLY = app_commands.guild_only()
+_DEFAULT_PERMS = app_commands.default_permissions(manage_guild=True)
+
+
+def _channel_label(channel: object) -> str:
+    channel_id = getattr(channel, "id", "?")
+    name = getattr(channel, "name", None) or getattr(channel, "parent", None)
+    return f"#{getattr(name, 'name', name) or channel_id} ({channel_id})"
+
+
+class AggregatorGroup(app_commands.Group):
+    """Stateful command group bound to the config repository."""
+
+    def __init__(self, config_repo: ConfigRepository) -> None:
+        super().__init__(
+            name="aggregator",
+            description="Configure cross-channel message aggregation.",
+        )
+        self.config_repo = config_repo
+
+    @app_commands.command(name="status", description="Show aggregation settings.")
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def status(self, interaction: discord.Interaction) -> None:
+        guild_id = interaction.guild_id
+        if guild_id is None:
+            await interaction.response.send_message(
+                "This command can only be used in a server.", ephemeral=True
+            )
+            return
+
+        config = await self.config_repo.get(guild_id)
+        if config is None or config.destination_channel_id is None:
+            await interaction.response.send_message(
+                "Aggregation is not configured. Set a destination with "
+                "`/aggregator destination`.",
+                ephemeral=True,
+            )
+            return
+
+        included = await self.config_repo.included_ids(guild_id)
+        excluded = await self.config_repo.excluded_ids(guild_id)
+        include_text = (
+            "all eligible channels" if not included else f"{len(included)} channel(s)"
+        )
+        await interaction.response.send_message(
+            f"Destination: <#{config.destination_channel_id}>\n"
+            f"Included: {include_text}\n"
+            f"Excluded: {len(excluded)} channel(s)",
+            ephemeral=True,
+        )
+
+    @app_commands.command(
+        name="destination", description="Set the destination channel."
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def destination(
+        self, interaction: discord.Interaction, channel: discord.TextChannel
+    ) -> None:
+        guild_id = interaction.guild_id
+        if guild_id is None:
+            await interaction.response.send_message(
+                "This command can only be used in a server.", ephemeral=True
+            )
+            return
+        await self.config_repo.set_destination(guild_id, channel.id)
+        logger.info(
+            "config_change",
+            extra={
+                "event": "config",
+                "guild_id": guild_id,
+                "field": "destination_channel_id",
+            },
+        )
+        await interaction.response.send_message(
+            f"Destination set to {channel.mention}.", ephemeral=True
+        )
+
+    @app_commands.command(
+        name="include-add", description="Monitor only the given channel."
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def include_add(
+        self, interaction: discord.Interaction, channel: ChannelT
+    ) -> None:
+        guild_id = interaction.guild_id
+        if guild_id is None:
+            await interaction.response.send_message(
+                "This command can only be used in a server.", ephemeral=True
+            )
+            return
+        if not is_monitorable_type(channel):
+            await interaction.response.send_message(
+                f"{_channel_label(channel)} cannot carry messages and was not added.",
+                ephemeral=True,
+            )
+            return
+        await self.config_repo.add_included(guild_id, channel.id)
+        await interaction.response.send_message(
+            f"Added {_channel_label(channel)} to the include list.", ephemeral=True
+        )
+
+    @app_commands.command(
+        name="include-remove", description="Stop restricting to the given channel."
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def include_remove(
+        self, interaction: discord.Interaction, channel: ChannelT
+    ) -> None:
+        guild_id = interaction.guild_id
+        if guild_id is None:
+            await interaction.response.send_message(
+                "This command can only be used in a server.", ephemeral=True
+            )
+            return
+        await self.config_repo.remove_included(guild_id, channel.id)
+        await interaction.response.send_message(
+            f"Removed {_channel_label(channel)} from the include list.", ephemeral=True
+        )
+
+    @app_commands.command(
+        name="exclude-add", description="Never monitor the given channel."
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def exclude_add(
+        self, interaction: discord.Interaction, channel: ChannelT
+    ) -> None:
+        guild_id = interaction.guild_id
+        if guild_id is None:
+            await interaction.response.send_message(
+                "This command can only be used in a server.", ephemeral=True
+            )
+            return
+        await self.config_repo.add_excluded(guild_id, channel.id)
+        await interaction.response.send_message(
+            f"Added {_channel_label(channel)} to the exclude list.", ephemeral=True
+        )
+
+    @app_commands.command(
+        name="exclude-remove", description="Stop excluding the given channel."
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def exclude_remove(
+        self, interaction: discord.Interaction, channel: ChannelT
+    ) -> None:
+        guild_id = interaction.guild_id
+        if guild_id is None:
+            await interaction.response.send_message(
+                "This command can only be used in a server.", ephemeral=True
+            )
+            return
+        await self.config_repo.remove_excluded(guild_id, channel.id)
+        await interaction.response.send_message(
+            f"Removed {_channel_label(channel)} from the exclude list.", ephemeral=True
+        )

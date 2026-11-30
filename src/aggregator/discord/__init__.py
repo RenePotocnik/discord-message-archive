@@ -1,0 +1,1 @@
+"""Discord integration: bot, event handlers, and slash commands."""

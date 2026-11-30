@@ -1,0 +1,1 @@
+"""Database access layer (aiosqlite, WAL mode)."""
