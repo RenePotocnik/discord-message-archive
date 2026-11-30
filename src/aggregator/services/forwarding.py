@@ -35,7 +35,18 @@ class ForwardingService:
         self.processed = processed
         self.max_len = max_len
 
-    async def forward(self, message: Any, destination: Any) -> ForwardResult:
+    async def forward(
+        self,
+        message: Any,
+        destination: Any,
+        max_len: int | None = None,
+    ) -> ForwardResult:
+        """Forward ``message`` to ``destination``.
+
+        ``max_len`` overrides the per-guild cap for this send; when omitted
+        the service's own (default) limit is used.
+        """
+
         message_id = int(getattr(message, "id"))
         guild_id = int(getattr(message.guild, "id"))
         channel_id = int(getattr(message.channel, "id"))
@@ -56,7 +67,9 @@ class ForwardingService:
             )
             return ForwardResult("skipped", message_id)
 
-        text = build_forward_text(message, self.max_len)
+        text = build_forward_text(
+            message, self.max_len if max_len is None else max_len
+        )
         try:
             await destination.send(
                 text, allowed_mentions=discord.AllowedMentions.none()

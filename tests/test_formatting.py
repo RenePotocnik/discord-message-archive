@@ -80,3 +80,34 @@ def test_clamp_limit() -> None:
     assert clamp_limit(5) == 100
     assert clamp_limit(5000) == 1900
     assert clamp_limit(1000) == 1000
+
+
+def test_truncation_appends_ellipsis() -> None:
+    message = _message("a" * 500)
+    text = build_forward_text(message, limit=100)
+    body = text.split("**Alice**: ", 1)[1]
+    assert body == "a" * 100 + "..."
+
+
+def test_no_ellipsis_when_within_limit() -> None:
+    message = _message("a" * 100)
+    text = build_forward_text(message, limit=100)
+    body = text.split("**Alice**: ", 1)[1]
+    assert body == "a" * 100
+    assert not body.endswith("...")
+
+
+def test_ellipsis_not_counted_towards_limit() -> None:
+    message = _message("b" * 250)
+    text = build_forward_text(message, limit=200)
+    body = text.split("**Alice**: ", 1)[1]
+    # 200 content chars are kept; the ellipsis is additional.
+    assert body == "b" * 200 + "..."
+    assert len(body) == 203
+
+
+def test_ellipsis_within_discord_ceiling() -> None:
+    message = _message("c" * 5000, author="A Very Long Display Name")
+    text = build_forward_text(message, limit=1900)
+    assert len(text) <= MAX_MESSAGE_LEN
+    assert text.endswith("...")

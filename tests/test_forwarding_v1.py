@@ -39,6 +39,18 @@ async def test_forward_sends_and_marks_sent(forwarding, make_message) -> None:
     assert row.forwarded_at is not None
 
 
+async def test_forward_respects_max_len_override(forwarding, make_message) -> None:
+    message = make_message(content="x" * 500)
+    destination = RecordingDestination()
+
+    await forwarding.forward(message, destination, max_len=100)
+
+    content, _ = destination.sent[0]
+    body = content.split("**Alice**: ", 1)[1]
+    # 100 content chars plus the "..." ellipsis (not counted towards the limit).
+    assert body == "x" * 100 + "..."
+
+
 async def test_duplicate_is_skipped(forwarding, make_message) -> None:
     message = make_message()
     destination = RecordingDestination()

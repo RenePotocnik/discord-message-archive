@@ -12,6 +12,13 @@ MIN_INACTIVITY_MINUTES = 15
 MAX_INACTIVITY_MINUTES = 720 * 60  # 720 hours expressed in minutes
 DEFAULT_INACTIVITY_MINUTES = 120
 
+# Bounds for the per-guild cap on forwarded message content length. The upper
+# bound leaves headroom under Discord's 2000-character message ceiling for the
+# link and author prefix added by the formatter.
+MIN_MAX_LENGTH = 100
+MAX_MAX_LENGTH = 1900
+DEFAULT_MAX_LENGTH = 1000
+
 
 class ConfigValidationError(ValueError):
     """Raised when a per-guild configuration value is out of range."""
@@ -34,6 +41,15 @@ def validate_inactivity_minutes(minutes: int) -> int:
     return minutes
 
 
+def validate_max_length(length: int) -> int:
+    if not (MIN_MAX_LENGTH <= length <= MAX_MAX_LENGTH):
+        raise ConfigValidationError(
+            f"max_length must be between {MIN_MAX_LENGTH} and "
+            f"{MAX_MAX_LENGTH}, got {length}"
+        )
+    return length
+
+
 class ConfigRepository:
     def __init__(self, db: Database) -> None:
         self.db = db
@@ -41,7 +57,7 @@ class ConfigRepository:
     async def get(self, guild_id: int) -> GuildConfig | None:
         row = await self.db.fetchone(
             "SELECT guild_id, destination_channel_id, created_at, updated_at, "
-            "mode, inactivity_minutes "
+            "mode, inactivity_minutes, max_length "
             "FROM guild_config WHERE guild_id = ?",
             (guild_id,),
         )
@@ -54,6 +70,7 @@ class ConfigRepository:
             updated_at=str(row[3]),
             mode=str(row[4]),
             inactivity_minutes=int(row[5]),
+            max_length=int(row[6]),
         )
 
     async def ensure(self, guild_id: int) -> GuildConfig:
@@ -96,6 +113,15 @@ class ConfigRepository:
             "UPDATE guild_config SET inactivity_minutes = ?, updated_at = ? "
             "WHERE guild_id = ?",
             (minutes, utcnow_iso(), guild_id),
+        )
+
+    async def set_max_length(self, guild_id: int, length: int) -> None:
+        validate_max_length(length)
+        await self.ensure(guild_id)
+        await self.db.execute(
+            "UPDATE guild_config SET max_length = ?, updated_at = ? "
+            "WHERE guild_id = ?",
+            (length, utcnow_iso(), guild_id),
         )
 
     async def included_ids(self, guild_id: int) -> set[int]:

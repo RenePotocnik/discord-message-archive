@@ -91,11 +91,20 @@ V3_MIGRATION = [
     """,
 ]
 
+# V4: per-guild cap on forwarded message content length (the body substring
+# limit). Defaults to 1000, matching the historical forward limit.
+V4_MIGRATION = [
+    """
+    ALTER TABLE guild_config ADD COLUMN max_length INTEGER NOT NULL DEFAULT 1000;
+    """,
+]
+
 # Ordered migration registry. Add new versions here as the schema evolves.
 MIGRATIONS: dict[int, list[str]] = {
     1: V1_MIGRATION,
     2: V2_MIGRATION,
     3: V3_MIGRATION,
+    4: V4_MIGRATION,
 }
 
 

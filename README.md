@@ -23,8 +23,8 @@ actually watch. Because everything runs locally, your history stays yours.
    list beats the include list, a non-empty include list restricts monitoring,
    and threads inherit their parent channel's rules.
 4. Eligible messages are forwarded to the destination as plain text with
-   mentions disabled (author name escaped, content capped at Discord's 2000
-   characters).
+   mentions disabled (author name escaped, content capped at a per-server
+   limit, itself capped at Discord's 2000 characters).
 5. Per-server settings (destination, include/exclude lists) live in SQLite and
    are changed with `/aggregator` commands; they survive restarts. A
    processed-messages table prevents duplicates on reconnects.
@@ -43,6 +43,18 @@ While the quiet window is open, further messages in the same burst are
 suppressed; the window only closes after the configured number of hours of
 silence. The last activity timestamp is kept per channel and persists across
 restarts, so a restart never causes an immediate burst of forwards.
+
+### Message length
+
+Each forwarded message is formatted as `{link} **{user}**: {content}`, with the
+content truncated to a per-server limit (default 1000, range 100..1900). When
+the content is cut off, `...` is appended (not counted towards the limit). The
+limit leaves headroom under Discord's 2000-character message ceiling for the
+link and author prefix:
+
+```text
+/aggregator set-max-length 500   # forward at most 500 content characters
+```
 
 ## What you need to create the bot
 

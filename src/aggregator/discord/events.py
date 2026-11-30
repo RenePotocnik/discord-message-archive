@@ -131,4 +131,4 @@ class MessageEventHandler:
                 )
                 return
 
-        await self.forwarding.forward(message, destination)
+        await self.forwarding.forward(message, destination, config.max_length)

@@ -15,7 +15,9 @@ from discord import app_commands
 
 from ..repository.config_repo import (
     MAX_INACTIVITY_MINUTES,
+    MAX_MAX_LENGTH,
     MIN_INACTIVITY_MINUTES,
+    MIN_MAX_LENGTH,
     ConfigRepository,
 )
 from ..services.eligibility import is_monitorable_type
@@ -91,6 +93,7 @@ class AggregatorGroup(app_commands.Group):
             f"Destination: <#{config.destination_channel_id}>\n"
             f"Mode: {config.mode}\n"
             f"Inactivity minutes: {config.inactivity_minutes}\n"
+            f"Max message length: {config.max_length}\n"
             f"Included: {include_text}\n"
             f"Excluded: {len(excluded)} channel(s)",
             ephemeral=True,
@@ -167,6 +170,47 @@ class AggregatorGroup(app_commands.Group):
         )
         await interaction.response.send_message(
             f"Inactivity window set to {minutes} minute(s).",
+            ephemeral=True,
+        )
+
+    @app_commands.command(
+        name="set-max-length",
+        description="Set the maximum length of forwarded message content.",
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def set_max_length(
+        self,
+        interaction: discord.Interaction,
+        length: int,
+    ) -> None:
+        guild_id = interaction.guild_id
+        if guild_id is None:
+            await interaction.response.send_message(
+                "This command can only be used in a server.", ephemeral=True
+            )
+            return
+
+        if not (MIN_MAX_LENGTH <= length <= MAX_MAX_LENGTH):
+            await interaction.response.send_message(
+                f"Max message length must be between "
+                f"{MIN_MAX_LENGTH} and {MAX_MAX_LENGTH}.",
+                ephemeral=True,
+            )
+            return
+
+        await self.config_repo.set_max_length(guild_id, length)
+        logger.info(
+            "config_change",
+            extra={
+                "event": "config",
+                "guild_id": guild_id,
+                "field": "max_length",
+            },
+        )
+        await interaction.response.send_message(
+            f"Max message length set to {length} character(s).",
             ephemeral=True,
         )
 

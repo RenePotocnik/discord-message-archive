@@ -33,6 +33,7 @@ def test_group_registers_expected_commands(config_repo) -> None:
         "exclude-remove",
         "set-mode",
         "set-quiet-minutes",
+        "set-max-length",
     }
 
 
@@ -106,3 +107,27 @@ async def test_status_reports_configuration(config_repo) -> None:
     content = interaction.response.messages[-1][0]
     assert "<#555>" in content
     assert "1 channel(s)" in content
+    assert "Max message length: 1000" in content
+
+
+async def test_set_max_length_stores_value(config_repo) -> None:
+    group = AggregatorGroup(config_repo)
+    command = next(c for c in group.commands if c.name == "set-max-length")
+
+    await command.callback(group, FakeInteraction(guild_id=1), 500)
+
+    config = await config_repo.get(1)
+    assert config is not None
+    assert config.max_length == 500
+
+
+async def test_set_max_length_rejects_out_of_range(config_repo) -> None:
+    group = AggregatorGroup(config_repo)
+    command = next(c for c in group.commands if c.name == "set-max-length")
+    interaction = FakeInteraction(guild_id=1)
+
+    await command.callback(group, interaction, 5000)
+
+    assert "must be between" in interaction.response.messages[-1][0]
+    config = await config_repo.get(1)
+    assert config is None or config.max_length != 5000

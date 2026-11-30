@@ -13,6 +13,7 @@ class GuildConfig:
     updated_at: str
     mode: str = "full"  # "full" | "first_after_inactivity"
     inactivity_minutes: int = 120
+    max_length: int = 1000
 
 
 @dataclass(frozen=True)

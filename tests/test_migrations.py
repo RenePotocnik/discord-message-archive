@@ -68,6 +68,7 @@ async def test_v1_db_upgrades_to_head(tmp_path) -> None:
     assert config.destination_channel_id == 555
     assert config.mode == "full"
     assert config.inactivity_minutes == 120
+    assert config.max_length == 1000
     await second.close()
 
 
