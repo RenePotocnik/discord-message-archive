@@ -29,6 +29,21 @@ actually watch. Because everything runs locally, your history stays yours.
    are changed with `/aggregator` commands; they survive restarts. A
    processed-messages table prevents duplicates on reconnects.
 
+### Inactivity mode
+
+By default every eligible message is forwarded. Server admins can switch to
+inactivity mode, which only forwards the **first message after a quiet window**:
+
+```text
+/aggregator set-mode first-after-inactivity
+/aggregator set-quiet-minutes 120   # quiet period in minutes (15..43200, default 120)
+```
+
+While the quiet window is open, further messages in the same burst are
+suppressed; the window only closes after the configured number of hours of
+silence. The last activity timestamp is kept per channel and persists across
+restarts, so a restart never causes an immediate burst of forwards.
+
 ## What you need to create the bot
 
 - A Discord account and a server to test in.
@@ -47,8 +62,10 @@ actually watch. Because everything runs locally, your history stays yours.
 
 - **Phase 1 (done):** project skeleton, SQLite migrations, message forwarding,
   and `/aggregator` configuration commands.
-- **Planned:** inactivity mode (V2), local archiving (V3), and Docker
-  deployment.
+- **Phase 2 (done):** inactivity mode — forward only the first message after a
+  configurable quiet window per channel (`/aggregator set-mode`,
+  `/aggregator set-quiet-minutes`, 15 minutes minimum).
+- **Planned:** local archiving (V3), and Docker deployment.
 
 ## Quick start
 

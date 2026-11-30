@@ -10,9 +10,11 @@ import pytest_asyncio
 
 from aggregator.db.connection import Database
 from aggregator.db.migrations import MigrationRunner
+from aggregator.repository.activity_repo import ActivityRepository
 from aggregator.repository.config_repo import ConfigRepository
 from aggregator.repository.processed_repo import ProcessedRepository
 from aggregator.services.forwarding import ForwardingService
+from aggregator.services.inactivity import InactivityService
 
 from fakes import (
     TEXT,
@@ -42,6 +44,18 @@ async def config_repo(db: Database) -> ConfigRepository:
 @pytest_asyncio.fixture
 async def processed_repo(db: Database) -> ProcessedRepository:
     return ProcessedRepository(db)
+
+
+@pytest_asyncio.fixture
+async def activity_repo(db: Database) -> ActivityRepository:
+    return ActivityRepository(db)
+
+
+@pytest_asyncio.fixture
+async def inactivity(
+    db: Database, activity_repo: ActivityRepository
+) -> InactivityService:
+    return InactivityService(db, activity_repo)
 
 
 @pytest_asyncio.fixture
@@ -89,6 +103,7 @@ def make_message(make_guild):
         jump_url: str = "https://discord.com/channels/1/2/1000",
         type_: Any = None,
         webhook_id: int | None = None,
+        created_at: Any = None,
     ) -> FakeMessage:
         import discord
 
@@ -105,6 +120,7 @@ def make_message(make_guild):
             jump_url=jump_url,
             type=type_ if type_ is not None else discord.MessageType.default,
             webhook_id=webhook_id,
+            created_at=created_at,
         )
 
     return _make

@@ -5,6 +5,7 @@ from __future__ import annotations
 from aggregator.db.connection import Database
 from aggregator.db.migrations import MigrationRunner
 from aggregator.db.schema import latest_version
+from aggregator.repository.config_repo import ConfigRepository
 
 
 async def test_fresh_db_applies_all_migrations(db: Database) -> None:
@@ -22,6 +23,52 @@ async def test_fresh_db_applies_all_migrations(db: Database) -> None:
             (table,),
         )
         assert row is not None, f"missing table {table}"
+
+
+async def test_v2_columns_present(db: Database) -> None:
+    columns = {
+        row[1]
+        for row in await db.fetchall("PRAGMA table_info(guild_config)")
+    }
+    assert "mode" in columns
+    assert "inactivity_minutes" in columns
+    # The hours column is removed by V3.
+    assert "inactivity_hours" not in columns
+
+
+async def test_v1_db_upgrades_to_head(tmp_path) -> None:
+    path = tmp_path / "upgrade.db"
+
+    # Build a database at V1 only.
+    from aggregator.db import migrations as migrations_mod
+
+    original = dict(migrations_mod.MIGRATIONS)
+    migrations_mod.MIGRATIONS = {1: original[1]}
+    try:
+        first = Database(path)
+        await first.connect()
+        await MigrationRunner(first).migrate()
+        assert await MigrationRunner(first).current_version() == 1
+        await first.execute(
+            "INSERT INTO guild_config "
+            "(guild_id, destination_channel_id, created_at, updated_at) "
+            "VALUES (1, 555, '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00')"
+        )
+        await first.close()
+    finally:
+        migrations_mod.MIGRATIONS = original
+
+    # Reopen with the full registry: V2+V3 apply without data loss.
+    second = Database(path)
+    await second.connect()
+    runner = MigrationRunner(second)
+    assert await runner.migrate() == latest_version()
+    config = await ConfigRepository(second).get(1)
+    assert config is not None
+    assert config.destination_channel_id == 555
+    assert config.mode == "full"
+    assert config.inactivity_minutes == 120
+    await second.close()
 
 
 async def test_rerun_is_noop(db: Database) -> None:

@@ -10,6 +10,7 @@ import discord
 from ..repository.config_repo import ConfigRepository
 from ..services.eligibility import MonitorConfig, should_monitor
 from ..services.forwarding import ForwardingService
+from ..services.inactivity import InactivityService
 
 logger = logging.getLogger(__name__)
 
@@ -34,10 +35,12 @@ class MessageEventHandler:
         bot: Any,
         config_repo: ConfigRepository,
         forwarding: ForwardingService,
+        inactivity: InactivityService,
     ) -> None:
         self.bot = bot
         self.config_repo = config_repo
         self.forwarding = forwarding
+        self.inactivity = inactivity
 
     async def on_message(self, message: Any) -> None:
         try:
@@ -106,5 +109,26 @@ class MessageEventHandler:
                 },
             )
             return
+
+        # Inactivity mode: forward only the first message of a burst.
+        if config.mode == "first_after_inactivity":
+            forward = await self.inactivity.decide_and_touch(
+                guild_id,
+                int(getattr(message.channel, "id")),
+                message,
+                config.inactivity_minutes,
+            )
+            if not forward:
+                logger.info(
+                    "forward_suppressed",
+                    extra={
+                        "event": "forward",
+                        "guild_id": guild_id,
+                        "channel_id": getattr(message.channel, "id", None),
+                        "message_id": getattr(message, "id", None),
+                        "outcome": "suppressed",
+                    },
+                )
+                return
 
         await self.forwarding.forward(message, destination)

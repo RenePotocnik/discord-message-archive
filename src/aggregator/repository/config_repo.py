@@ -6,6 +6,33 @@ from ..db.connection import Database
 from ..models import GuildConfig
 from ..util.time import utcnow_iso
 
+# Valid inactivity modes (stored form) and bounds for the quiet window.
+VALID_MODES = frozenset({"full", "first_after_inactivity"})
+MIN_INACTIVITY_MINUTES = 15
+MAX_INACTIVITY_MINUTES = 720 * 60  # 720 hours expressed in minutes
+DEFAULT_INACTIVITY_MINUTES = 120
+
+
+class ConfigValidationError(ValueError):
+    """Raised when a per-guild configuration value is out of range."""
+
+
+def validate_mode(mode: str) -> str:
+    if mode not in VALID_MODES:
+        raise ConfigValidationError(
+            f"mode must be one of {sorted(VALID_MODES)}, got {mode!r}"
+        )
+    return mode
+
+
+def validate_inactivity_minutes(minutes: int) -> int:
+    if not (MIN_INACTIVITY_MINUTES <= minutes <= MAX_INACTIVITY_MINUTES):
+        raise ConfigValidationError(
+            f"inactivity_minutes must be between {MIN_INACTIVITY_MINUTES} and "
+            f"{MAX_INACTIVITY_MINUTES}, got {minutes}"
+        )
+    return minutes
+
 
 class ConfigRepository:
     def __init__(self, db: Database) -> None:
@@ -13,7 +40,8 @@ class ConfigRepository:
 
     async def get(self, guild_id: int) -> GuildConfig | None:
         row = await self.db.fetchone(
-            "SELECT guild_id, destination_channel_id, created_at, updated_at "
+            "SELECT guild_id, destination_channel_id, created_at, updated_at, "
+            "mode, inactivity_minutes "
             "FROM guild_config WHERE guild_id = ?",
             (guild_id,),
         )
@@ -24,6 +52,8 @@ class ConfigRepository:
             destination_channel_id=int(row[1]) if row[1] is not None else None,
             created_at=str(row[2]),
             updated_at=str(row[3]),
+            mode=str(row[4]),
+            inactivity_minutes=int(row[5]),
         )
 
     async def ensure(self, guild_id: int) -> GuildConfig:
@@ -49,6 +79,23 @@ class ConfigRepository:
             "UPDATE guild_config SET destination_channel_id = ?, updated_at = ? "
             "WHERE guild_id = ?",
             (channel_id, utcnow_iso(), guild_id),
+        )
+
+    async def set_mode(self, guild_id: int, mode: str) -> None:
+        validate_mode(mode)
+        await self.ensure(guild_id)
+        await self.db.execute(
+            "UPDATE guild_config SET mode = ?, updated_at = ? WHERE guild_id = ?",
+            (mode, utcnow_iso(), guild_id),
+        )
+
+    async def set_inactivity_minutes(self, guild_id: int, minutes: int) -> None:
+        validate_inactivity_minutes(minutes)
+        await self.ensure(guild_id)
+        await self.db.execute(
+            "UPDATE guild_config SET inactivity_minutes = ?, updated_at = ? "
+            "WHERE guild_id = ?",
+            (minutes, utcnow_iso(), guild_id),
         )
 
     async def included_ids(self, guild_id: int) -> set[int]:

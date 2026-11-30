@@ -70,7 +70,11 @@ async def test_failure_marks_failed_and_does_not_retry(
 
 
 async def _handler(config_repo, forwarding, bot):
-    return MessageEventHandler(bot, config_repo, forwarding)
+    from aggregator.repository.activity_repo import ActivityRepository
+    from aggregator.services.inactivity import InactivityService
+
+    inactivity = InactivityService(config_repo.db, ActivityRepository(config_repo.db))
+    return MessageEventHandler(bot, config_repo, forwarding, inactivity)
 
 
 async def _configure(config_repo, guild_id, destination):

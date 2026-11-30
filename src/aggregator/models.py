@@ -11,6 +11,16 @@ class GuildConfig:
     destination_channel_id: int | None
     created_at: str
     updated_at: str
+    mode: str = "full"  # "full" | "first_after_inactivity"
+    inactivity_minutes: int = 120
+
+
+@dataclass(frozen=True)
+class ChannelActivity:
+    guild_id: int
+    channel_id: int
+    last_message_id: int | None
+    last_activity_at: str
 
 
 @dataclass(frozen=True)

@@ -8,15 +8,26 @@ at runtime.
 from __future__ import annotations
 
 import logging
-from typing import Union
+from typing import Literal, Union
 
 import discord
 from discord import app_commands
 
-from ..repository.config_repo import ConfigRepository
+from ..repository.config_repo import (
+    MAX_INACTIVITY_MINUTES,
+    MIN_INACTIVITY_MINUTES,
+    ConfigRepository,
+)
 from ..services.eligibility import is_monitorable_type
 
 logger = logging.getLogger(__name__)
+
+# Command-facing mode values (hyphenated) mapped to their stored form.
+MODE_TO_STORED = {
+    "full": "full",
+    "first-after-inactivity": "first_after_inactivity",
+}
+ModeChoice = Literal["full", "first-after-inactivity"]
 
 # Channel types accepted by include/exclude options. Non-monitorable types
 # (voice/stage/category) are rejected at runtime with a friendly message.
@@ -78,8 +89,84 @@ class AggregatorGroup(app_commands.Group):
         )
         await interaction.response.send_message(
             f"Destination: <#{config.destination_channel_id}>\n"
+            f"Mode: {config.mode}\n"
+            f"Inactivity minutes: {config.inactivity_minutes}\n"
             f"Included: {include_text}\n"
             f"Excluded: {len(excluded)} channel(s)",
+            ephemeral=True,
+        )
+
+    @app_commands.command(
+        name="set-mode", description="Set how messages are forwarded."
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def set_mode(
+        self,
+        interaction: discord.Interaction,
+        mode: ModeChoice,
+    ) -> None:
+        guild_id = interaction.guild_id
+        if guild_id is None:
+            await interaction.response.send_message(
+                "This command can only be used in a server.", ephemeral=True
+            )
+            return
+
+        stored = MODE_TO_STORED[mode]
+        await self.config_repo.set_mode(guild_id, stored)
+        logger.info(
+            "config_change",
+            extra={
+                "event": "config",
+                "guild_id": guild_id,
+                "field": "mode",
+            },
+        )
+        await interaction.response.send_message(
+            f"Forwarding mode set to `{stored}`.",
+            ephemeral=True,
+        )
+
+    @app_commands.command(
+        name="set-quiet-minutes",
+        description="Set the inactivity window in minutes before a message is forwarded.",
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def set_quiet_minutes(
+        self,
+        interaction: discord.Interaction,
+        minutes: int,
+    ) -> None:
+        guild_id = interaction.guild_id
+        if guild_id is None:
+            await interaction.response.send_message(
+                "This command can only be used in a server.", ephemeral=True
+            )
+            return
+
+        if not (MIN_INACTIVITY_MINUTES <= minutes <= MAX_INACTIVITY_MINUTES):
+            await interaction.response.send_message(
+                f"Inactivity minutes must be between "
+                f"{MIN_INACTIVITY_MINUTES} and {MAX_INACTIVITY_MINUTES}.",
+                ephemeral=True,
+            )
+            return
+
+        await self.config_repo.set_inactivity_minutes(guild_id, minutes)
+        logger.info(
+            "config_change",
+            extra={
+                "event": "config",
+                "guild_id": guild_id,
+                "field": "inactivity_minutes",
+            },
+        )
+        await interaction.response.send_message(
+            f"Inactivity window set to {minutes} minute(s).",
             ephemeral=True,
         )
 

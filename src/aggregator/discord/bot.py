@@ -10,9 +10,11 @@ from discord.ext import commands
 from ..config import AppConfig
 from ..db.connection import Database
 from ..db.migrations import MigrationRunner
+from ..repository.activity_repo import ActivityRepository
 from ..repository.config_repo import ConfigRepository
 from ..repository.processed_repo import ProcessedRepository
 from ..services.forwarding import ForwardingService
+from ..services.inactivity import InactivityService
 from .commands import AggregatorGroup
 from .events import MessageEventHandler
 
@@ -38,7 +40,9 @@ class AggregatorBot(commands.Bot):
         self.db = Database(config.database_path)
         self.config_repo: ConfigRepository | None = None
         self.processed_repo: ProcessedRepository | None = None
+        self.activity_repo: ActivityRepository | None = None
         self.forwarding: ForwardingService | None = None
+        self.inactivity: InactivityService | None = None
         self._commands_synced = False
 
     async def setup_hook(self) -> None:
@@ -47,9 +51,13 @@ class AggregatorBot(commands.Bot):
 
         self.config_repo = ConfigRepository(self.db)
         self.processed_repo = ProcessedRepository(self.db)
+        self.activity_repo = ActivityRepository(self.db)
         self.forwarding = ForwardingService(self.processed_repo)
+        self.inactivity = InactivityService(self.db, self.activity_repo)
 
-        events = MessageEventHandler(self, self.config_repo, self.forwarding)
+        events = MessageEventHandler(
+            self, self.config_repo, self.forwarding, self.inactivity
+        )
         self.add_listener(events.on_message, "on_message")
 
         self.tree.add_command(AggregatorGroup(self.config_repo))

@@ -65,9 +65,37 @@ V1_MIGRATION = [
     """,
 ]
 
+# V2: inactivity mode (forward only the first message after a quiet window).
+# SQLite cannot add a CHECK constraint via ALTER TABLE, so ``mode`` and
+# ``inactivity_hours`` are validated in the repository layer and by tests.
+V2_MIGRATION = [
+    """
+    ALTER TABLE guild_config ADD COLUMN mode TEXT NOT NULL DEFAULT 'full';
+    """,
+    """
+    ALTER TABLE guild_config ADD COLUMN inactivity_hours INTEGER NOT NULL DEFAULT 2;
+    """,
+]
+
+# V3: switch the inactivity window from whole hours to minutes (granularity of
+# 15 minutes) so short quiet windows are configurable.
+V3_MIGRATION = [
+    """
+    ALTER TABLE guild_config ADD COLUMN inactivity_minutes INTEGER NOT NULL DEFAULT 120;
+    """,
+    """
+    UPDATE guild_config SET inactivity_minutes = inactivity_hours * 60;
+    """,
+    """
+    ALTER TABLE guild_config DROP COLUMN inactivity_hours;
+    """,
+]
+
 # Ordered migration registry. Add new versions here as the schema evolves.
 MIGRATIONS: dict[int, list[str]] = {
     1: V1_MIGRATION,
+    2: V2_MIGRATION,
+    3: V3_MIGRATION,
 }
 
 

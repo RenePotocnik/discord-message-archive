@@ -31,6 +31,8 @@ def test_group_registers_expected_commands(config_repo) -> None:
         "include-remove",
         "exclude-add",
         "exclude-remove",
+        "set-mode",
+        "set-quiet-minutes",
     }
 
 
