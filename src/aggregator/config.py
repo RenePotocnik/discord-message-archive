@@ -11,6 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
 
+from dotenv import load_dotenv
+
 VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
 VALID_SYNC_SCOPES = {"guild", "global"}
 
@@ -63,9 +65,13 @@ def load_config(env: Mapping[str, str] | None = None) -> AppConfig:
     """Build an :class:`AppConfig` from environment variables.
 
     ``env`` defaults to :data:`os.environ`; tests may pass a plain dict.
+    When ``env`` is omitted, a local ``.env`` file is loaded first (real
+    environment variables still take precedence over ``.env`` values).
     """
 
-    env = os.environ if env is None else env
+    if env is None:
+        load_dotenv()
+        env = os.environ
 
     token = _get(env, "DISCORD_TOKEN", "")
     if not token:

@@ -61,3 +61,6 @@ python -m aggregator
 
 Run the tests with `pip install -r requirements-dev.txt && pytest -q`
 (no live Discord connection required).
+
+`.env` is loaded automatically at startup; real environment variables take
+precedence over values in `.env`.
