@@ -47,8 +47,8 @@ def build_forward_text(message: Any, limit: int = DEFAULT_FORWARD_LIMIT) -> str:
         body = _attachment_line(attachments)
 
     text = f"**{author}**: {body}" if body else f"**{author}**:"
-    link = f"\n-# {getattr(message, 'jump_url', '')}"
-    result = text + link
+    link = f"{getattr(message, 'jump_url', '')} "
+    result = link + text
 
     # Guarantee the Discord 2000-char ceiling; shrink the body first.
     if len(result) > MAX_MESSAGE_LEN:
@@ -56,7 +56,7 @@ def build_forward_text(message: Any, limit: int = DEFAULT_FORWARD_LIMIT) -> str:
         if body:
             body = body[: max(0, len(body) - overflow)].rstrip()
             text = f"**{author}**: {body}" if body else f"**{author}**:"
-            result = text + link
+            result = link + text
         if len(result) > MAX_MESSAGE_LEN:
             result = result[:MAX_MESSAGE_LEN]
 

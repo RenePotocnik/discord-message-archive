@@ -29,14 +29,14 @@ def test_format_exact() -> None:
     )
     text = build_forward_text(message, limit=1000)
     assert text == (
-        "**Alice**: Hello **world**\n-# https://discord.com/channels/1/2/1000"
+        "https://discord.com/channels/1/2/1000 **Alice**: Hello **world**"
     )
 
 
 def test_author_markdown_escaped() -> None:
     message = _message("hi", author="*Alice*")
     text = build_forward_text(message, limit=100)
-    assert text.startswith("**\\*Alice\\*")
+    assert "**\\*Alice\\***:" in text
     assert "*Alice*" not in text
 
 
