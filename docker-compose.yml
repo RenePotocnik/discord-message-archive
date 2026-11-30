@@ -1,0 +1,21 @@
+# Run the Discord Message Archive bot in a container with auto-restart.
+#
+# Usage:
+#   cp .env.example .env   # set DISCORD_TOKEN
+#   docker compose up -d --build
+#   docker compose logs -f
+#
+# The ./data directory is mounted into the container so the SQLite database and
+# downloaded attachments persist across restarts and image rebuilds.
+services:
+  aggregator:
+    build: .
+    image: discord-message-archive:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Keep state inside the mounted volume regardless of .env defaults.
+      DATABASE_PATH: /app/data/aggregator.db
+      ATTACHMENTS_DIR: /app/data/attachments
+    volumes:
+      - ./data:/app/data

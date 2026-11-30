@@ -65,7 +65,9 @@ restarts, so a restart never causes an immediate burst of forwards.
 - **Phase 2 (done):** inactivity mode — forward only the first message after a
   configurable quiet window per channel (`/aggregator set-mode`,
   `/aggregator set-quiet-minutes`, 15 minutes minimum).
-- **Planned:** local archiving (V3), and Docker deployment.
+- **Phase 3 (done):** Docker deployment — container image and Compose setup
+  with auto-restart (see [Running with Docker](#running-with-docker)).
+- **Planned:** local archiving (V3).
 
 ## Quick start
 
@@ -81,3 +83,45 @@ Run the tests with `pip install -r requirements-dev.txt && pytest -q`
 
 `.env` is loaded automatically at startup; real environment variables take
 precedence over values in `.env`.
+
+## Running with Docker
+
+The bot ships with a `Dockerfile` and `docker-compose.yml` so you can run it as
+a container that **auto-restarts** on failure or after a host reboot. The SQLite
+database and downloaded attachments live in `./data`, which is mounted into the
+container so your history persists across restarts and rebuilds.
+
+1. Create your `.env` from the example and set the token (never commit it):
+
+   ```bash
+   cp .env.example .env        # set DISCORD_TOKEN
+   ```
+
+2. Build and start the container in the background:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+3. Follow the logs (Ctrl-C to stop watching, the bot keeps running):
+
+   ```bash
+   docker compose logs -f
+   ```
+
+Useful commands:
+
+```bash
+docker compose ps           # status
+docker compose restart      # restart the bot
+docker compose down         # stop and remove the container (data/ is kept)
+```
+
+The container sets `DATABASE_PATH=/app/data/aggregator.db` and
+`ATTACHMENTS_DIR=/app/data/attachments` so all state lands in the mounted
+`./data` volume, regardless of the defaults in `.env`. Because a restart never
+causes a burst of duplicate forwards (processed messages are tracked in SQLite),
+`restart: unless-stopped` is safe to leave on.
+
+To run a one-off command inside the image instead of the bot, override the
+command, e.g. `docker compose run --rm aggregator python -c "import aggregator; print('ok')"`.
