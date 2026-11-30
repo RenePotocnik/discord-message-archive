@@ -123,5 +123,20 @@ The container sets `DATABASE_PATH=/app/data/aggregator.db` and
 causes a burst of duplicate forwards (processed messages are tracked in SQLite),
 `restart: unless-stopped` is safe to leave on.
 
+### File permissions (`user:`)
+
+The container runs as your host user (`user: "${UID:-1000}:${GID:-1000}"`) so it
+can write to the bind-mounted `./data` directory, which your host account owns.
+If your user/group IDs are not `1000`, export them before starting (or add
+`UID`/`GID` lines to `.env`):
+
+```bash
+export UID=$(id -u) GID=$(id -g)
+docker compose up -d --build
+```
+
+Without this, SQLite fails with `attempt to write a readonly database` because
+the container's default non-root user does not own `./data`.
+
 To run a one-off command inside the image instead of the bot, override the
 command, e.g. `docker compose run --rm aggregator python -c "import aggregator; print('ok')"`.

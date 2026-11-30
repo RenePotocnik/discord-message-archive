@@ -12,6 +12,10 @@ services:
     build: .
     image: discord-message-archive:latest
     restart: unless-stopped
+    # Run as the host user so the bind-mounted ./data (owned by that user) is
+    # writable. Defaults to 1000:1000; override by exporting UID/GID or setting
+    # them in .env if your host account uses different ids (see README).
+    user: "${UID:-1000}:${GID:-1000}"
     env_file: .env
     environment:
       # Keep state inside the mounted volume regardless of .env defaults.
