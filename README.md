@@ -85,6 +85,37 @@ The snapshot is created with SQLite's `VACUUM INTO`, so it is transactionally
 consistent even while the bot is running. To **restore**, stop the bot,
 replace `DATABASE_PATH` with the snapshot file, and start the bot again.
 
+### Searching the archive
+
+Tag the bot in any channel and follow the mention with the words you are looking
+for:
+
+```text
+@aggregator vm setup ubuntu
+```
+
+The search is **term based, not whole-phrase**: the words after the mention are
+matched individually (in any order and any position), in the message text or the
+author's display name. Messages containing **all** the words are ranked first,
+but partial matches are still returned, so a search is never empty just because
+one word is missing. Results are ranked by relevance (SQLite FTS5 / BM25), and
+the bot replies in the channel with the top matches, each formatted as
+`{link to message} **{user}**: {content}` (content truncated to fit Discord's
+2000-character limit):
+
+```text
+https://discord.com/channels/1/2/1000 **Alice**: how to set up a vm on ubuntu
+```
+
+If the matches do not fit in a single Discord message, they are split across
+several messages — always between results, never in the middle of one.
+
+If nothing matches, the bot says so; if you mention it without a query, it shows
+a short usage hint. Searching only covers messages archived **after** archiving
+was enabled (there is no historical backfill), and only within the server where
+you tagged the bot. The messages you use to tag the bot are **not** archived or
+forwarded themselves, so they never show up in later searches.
+
 ## What you need to create the bot
 
 - A Discord account and a server to test in.
@@ -112,6 +143,9 @@ replace `DATABASE_PATH` with the snapshot file, and start the bot again.
   message (full content + metadata, including inactivity-suppressed ones) and
   a `python -m aggregator backup` snapshot command (see
   [Local archive & backup](#local-archive--backup)).
+- **Phase 5 (done):** full-text search — tag the bot (`@aggregator vm setup
+  ubuntu`) to search the local archive; term-based matching ranked by relevance
+  (see [Searching the archive](#searching-the-archive)).
 
 ## Quick start
 

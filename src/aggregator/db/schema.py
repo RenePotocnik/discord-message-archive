@@ -138,6 +138,70 @@ V5_MIGRATION = [
     """,
 ]
 
+# V6: full-text search index over the archived content (FTS5, shipped with
+# SQLite >= 3.9, so no extra dependency is required). The virtual table is an
+# *external content* table over ``archived_messages`` (indexed columns: message
+# content and author display name; message_id / guild_id are UNINDEXED because
+# they are storage keys, not searchable text). Incremental changes are kept in
+# sync through the insert/update/delete triggers; a rebuild seeds the index for
+# messages archived before this migration existed.
+V6_MIGRATION = [
+    """
+    CREATE VIRTUAL TABLE archived_messages_fts USING fts5(
+        content,
+        author_display_name,
+        message_id UNINDEXED,
+        guild_id   UNINDEXED,
+        content = 'archived_messages',
+        content_rowid = 'message_id'
+    );
+    """,
+    """
+    CREATE TRIGGER archived_messages_fts_ai AFTER INSERT ON archived_messages
+    BEGIN
+        INSERT INTO archived_messages_fts(
+            rowid, content, author_display_name, message_id, guild_id
+        ) VALUES (
+            new.message_id, new.content, new.author_display_name,
+            new.message_id, new.guild_id
+        );
+    END;
+    """,
+    """
+    CREATE TRIGGER archived_messages_fts_ad AFTER DELETE ON archived_messages
+    BEGIN
+        INSERT INTO archived_messages_fts(
+            archived_messages_fts, rowid, content, author_display_name,
+            message_id, guild_id
+        ) VALUES (
+            'delete', old.message_id, old.content, old.author_display_name,
+            old.message_id, old.guild_id
+        );
+    END;
+    """,
+    """
+    CREATE TRIGGER archived_messages_fts_au AFTER UPDATE ON archived_messages
+    BEGIN
+        INSERT INTO archived_messages_fts(
+            archived_messages_fts, rowid, content, author_display_name,
+            message_id, guild_id
+        ) VALUES (
+            'delete', old.message_id, old.content, old.author_display_name,
+            old.message_id, old.guild_id
+        );
+        INSERT INTO archived_messages_fts(
+            rowid, content, author_display_name, message_id, guild_id
+        ) VALUES (
+            new.message_id, new.content, new.author_display_name,
+            new.message_id, new.guild_id
+        );
+    END;
+    """,
+    """
+    INSERT INTO archived_messages_fts(archived_messages_fts) VALUES('rebuild');
+    """,
+]
+
 # Ordered migration registry. Add new versions here as the schema evolves.
 MIGRATIONS: dict[int, list[str]] = {
     1: V1_MIGRATION,
@@ -145,6 +209,7 @@ MIGRATIONS: dict[int, list[str]] = {
     3: V3_MIGRATION,
     4: V4_MIGRATION,
     5: V5_MIGRATION,
+    6: V6_MIGRATION,
 }
 
 

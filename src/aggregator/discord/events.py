@@ -10,8 +10,10 @@ import discord
 from ..repository.config_repo import ConfigRepository
 from ..services.archive import ArchiveService
 from ..services.eligibility import MonitorConfig, should_monitor
+from ..services.formatting import build_search_result_text, chunk_texts
 from ..services.forwarding import ForwardingService
 from ..services.inactivity import InactivityService
+from ..services.search import DEFAULT_SEARCH_LIMIT, SearchService
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +31,12 @@ ALLOWED_MESSAGE_TYPES = _allowed_message_types()
 
 
 class MessageEventHandler:
-    """Applies the V1 filter pipeline, then forwards eligible messages."""
+    """Applies the V1 filter pipeline, then forwards eligible messages.
+
+    Messages that tag the bot (``@aggregator <terms>``) run a local archive
+    search instead of the forwarding pipeline; the tagging message itself is
+    never archived or forwarded.
+    """
 
     def __init__(
         self,
@@ -38,14 +45,22 @@ class MessageEventHandler:
         forwarding: ForwardingService,
         inactivity: InactivityService,
         archive: ArchiveService | None = None,
+        search: SearchService | None = None,
     ) -> None:
         self.bot = bot
         self.config_repo = config_repo
         self.forwarding = forwarding
         self.inactivity = inactivity
         self.archive = archive
+        self.search = search
 
-    async def on_message(self, message: Any) -> None:
+    async def handle(self, message: Any) -> None:
+        """Run the full message pipeline (filters, archive, forward; tag → search).
+
+        Never raises: a per-message failure is logged and swallowed so the event
+        loop keeps running.
+        """
+
         try:
             await self._handle(message)
         except Exception:  # noqa: BLE001 - never stop the event loop
@@ -61,32 +76,42 @@ class MessageEventHandler:
                 },
             )
 
+    async def on_message(self, message: Any) -> None:
+        await self.handle(message)
+
     async def _handle(self, message: Any) -> None:
         # 1. Ignore DMs.
         guild = getattr(message, "guild", None)
         if guild is None:
             return
 
-        # 2. Ignore self (loop protection).
+        # 2. Bot-tag search: `@aggregator <search terms>` queries the local
+        #    archive. Handled before the forwarding pipeline; the tagging
+        #    message itself is never archived or forwarded.
+        if self.is_bot_mentioned(message):
+            await self._handle_search(message)
+            return
+
+        # 3. Ignore self (loop protection).
         bot_user = getattr(self.bot, "user", None)
         if bot_user is not None and getattr(message.author, "id", None) == bot_user.id:
             return
 
-        # 3. Ignore webhooks (future opt-in).
+        # 4. Ignore webhooks (future opt-in).
         if getattr(message, "webhook_id", None) is not None:
             return
 
-        # 4. Ignore other bots (future opt-in).
+        # 5. Ignore other bots (future opt-in).
         if getattr(message.author, "bot", False):
             return
 
-        # 5. Only forward ordinary message types.
+        # 6. Only forward ordinary message types.
         if getattr(message, "type", None) not in ALLOWED_MESSAGE_TYPES:
             return
 
         guild_id = int(guild.id)
 
-        # 6. Channel must be eligible under the guild's current config.
+        # 7. Channel must be eligible under the guild's current config.
         config = await self.config_repo.get(guild_id)
         if config is None or config.destination_channel_id is None:
             return
@@ -152,3 +177,96 @@ class MessageEventHandler:
                 return
 
         await self.forwarding.forward(message, destination, config.max_length)
+
+    # --- Bot-tag search ---------------------------------------------------
+
+    def is_bot_mentioned(self, message: Any) -> bool:
+        """Return True if ``message`` tags this bot.
+
+        Public so the bot client can decide whether a message is a tag-based
+        search before handing it to the prefix-command parser.
+        """
+
+        bot_user = getattr(self.bot, "user", None)
+        if bot_user is None:
+            return False
+        bot_id = getattr(bot_user, "id", None)
+        if bot_id is None:
+            return False
+
+        for mention in getattr(message, "mentions", None) or []:
+            if getattr(mention, "id", None) == bot_id:
+                return True
+
+        # Fallback for messages whose ``mentions`` list is unavailable: look
+        # for the raw mention markup in the content.
+        content = getattr(message, "content", "") or ""
+        return f"<@{bot_id}>" in content or f"<@!{bot_id}>" in content
+
+    def _extract_search_query(self, message: Any) -> str:
+        """Strip the bot mention(s) from the content, leaving the query."""
+
+        bot_user = getattr(self.bot, "user", None)
+        content = getattr(message, "content", "") or ""
+        bot_id = getattr(bot_user, "id", None)
+        if bot_id is not None:
+            content = content.replace(f"<@{bot_id}>", " ")
+            content = content.replace(f"<@!{bot_id}>", " ")
+        return content.strip()
+
+    async def _handle_search(self, message: Any) -> None:
+        guild = getattr(message, "guild", None)
+        channel = getattr(message, "channel", None)
+        if guild is None or channel is None or self.search is None:
+            return
+
+        guild_id = int(guild.id)
+        query = self._extract_search_query(message)
+        if not query:
+            await channel.send(
+                "Tag me with a search term, e.g. `@aggregator vm setup ubuntu`.",
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+            return
+
+        try:
+            rows = await self.search.search(guild_id, query, DEFAULT_SEARCH_LIMIT)
+        except Exception:  # noqa: BLE001 - a failed search must not crash the loop
+            logger.exception(
+                "search_error",
+                extra={
+                    "event": "search",
+                    "guild_id": guild_id,
+                    "channel_id": getattr(channel, "id", None),
+                    "message_id": getattr(message, "id", None),
+                },
+            )
+            await channel.send(
+                "Something went wrong while searching the archive.",
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+            return
+
+        logger.info(
+            "search_performed",
+            extra={
+                "event": "search",
+                "guild_id": guild_id,
+                "channel_id": getattr(channel, "id", None),
+                "message_id": getattr(message, "id", None),
+                "result_count": len(rows),
+            },
+        )
+
+        if not rows:
+            await channel.send(
+                f"No archived messages match `{query}`.",
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+            return
+
+        chunks = chunk_texts([build_search_result_text(row) for row in rows])
+        for chunk in chunks:
+            await channel.send(
+                chunk, allowed_mentions=discord.AllowedMentions.none()
+            )

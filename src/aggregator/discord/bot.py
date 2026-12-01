@@ -14,9 +14,11 @@ from ..repository.activity_repo import ActivityRepository
 from ..repository.archive_repo import ArchiveRepository
 from ..repository.config_repo import ConfigRepository
 from ..repository.processed_repo import ProcessedRepository
+from ..repository.search_repo import SearchRepository
 from ..services.archive import ArchiveService
 from ..services.forwarding import ForwardingService
 from ..services.inactivity import InactivityService
+from ..services.search import SearchService
 from .commands import AggregatorGroup
 from .events import MessageEventHandler
 
@@ -44,9 +46,12 @@ class AggregatorBot(commands.Bot):
         self.processed_repo: ProcessedRepository | None = None
         self.activity_repo: ActivityRepository | None = None
         self.archive_repo: ArchiveRepository | None = None
+        self.search_repo: SearchRepository | None = None
         self.forwarding: ForwardingService | None = None
         self.inactivity: InactivityService | None = None
         self.archive: ArchiveService | None = None
+        self.search: SearchService | None = None
+        self.message_handler: MessageEventHandler | None = None
         self._commands_synced = False
 
     async def setup_hook(self) -> None:
@@ -57,14 +62,21 @@ class AggregatorBot(commands.Bot):
         self.processed_repo = ProcessedRepository(self.db)
         self.activity_repo = ActivityRepository(self.db)
         self.archive_repo = ArchiveRepository(self.db)
+        self.search_repo = SearchRepository(self.db)
         self.forwarding = ForwardingService(self.processed_repo)
         self.inactivity = InactivityService(self.db, self.activity_repo)
         self.archive = ArchiveService(self.archive_repo)
+        self.search = SearchService(self.search_repo)
 
         events = MessageEventHandler(
-            self, self.config_repo, self.forwarding, self.inactivity, self.archive
+            self,
+            self.config_repo,
+            self.forwarding,
+            self.inactivity,
+            self.archive,
+            self.search,
         )
-        self.add_listener(events.on_message, "on_message")
+        self.message_handler = events
 
         self.tree.add_command(AggregatorGroup(self.config_repo))
         logger.info("setup_complete", extra={"event": "startup"})
@@ -97,6 +109,23 @@ class AggregatorBot(commands.Bot):
                 "guilds": len(self.guilds),
             },
         )
+
+    async def on_message(self, message: discord.Message) -> None:
+        """Dispatch incoming messages.
+
+        Every message goes through :meth:`MessageEventHandler.handle` (tag-based
+        searches are handled there and return early; everything else is
+        forwarded/archived). Messages that tag the bot are *not* handed to the
+        prefix-command parser, so a query like ``@aggregator vm setup ubuntu``
+        does not produce a spurious ``CommandNotFound``.
+        """
+
+        handler = self.message_handler
+        mentioned = handler is not None and handler.is_bot_mentioned(message)
+        if handler is not None:
+            await handler.handle(message)
+        if not mentioned:
+            await super().on_message(message)
 
     async def close(self) -> None:
         await super().close()

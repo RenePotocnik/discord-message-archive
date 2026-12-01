@@ -64,6 +64,7 @@ class FakeChannel:
     name: str = "channel"
     parent: "FakeChannel | None" = None
     perms: FakePermissions = field(default_factory=FakePermissions)
+    sent: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
 
     def permissions_for(self, member: Any) -> FakePermissions:
         return self.perms
@@ -71,6 +72,9 @@ class FakeChannel:
     @property
     def mention(self) -> str:
         return f"<#{self.id}>"
+
+    async def send(self, content: str, **kwargs: Any) -> None:
+        self.sent.append((content, kwargs))
 
 
 @dataclass

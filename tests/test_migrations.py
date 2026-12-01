@@ -18,6 +18,7 @@ async def test_fresh_db_applies_all_migrations(db: Database) -> None:
         "channel_activity",
         "processed_messages",
         "archived_messages",
+        "archived_messages_fts",
     ):
         row = await db.fetchone(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -70,6 +71,44 @@ async def test_v1_db_upgrades_to_head(tmp_path) -> None:
     assert config.mode == "full"
     assert config.inactivity_minutes == 120
     assert config.max_length == 1000
+    await second.close()
+
+
+async def test_v6_indexes_preexisting_archived_rows(tmp_path) -> None:
+    from aggregator.db import migrations as migrations_mod
+
+    path = tmp_path / "v5.db"
+    original = dict(migrations_mod.MIGRATIONS)
+    migrations_mod.MIGRATIONS = {v: original[v] for v in range(1, 6)}
+    try:
+        first = Database(path)
+        await first.connect()
+        await MigrationRunner(first).migrate()
+        assert await MigrationRunner(first).current_version() == 5
+        await first.execute(
+            "INSERT INTO archived_messages (message_id, guild_id, channel_id, "
+            "thread_id, author_id, author_username, author_display_name, content, "
+            "created_at, edited_at, jump_url, attachments_json, embeds_json, "
+            "stickers_json, message_type, archived_at, is_deleted, deleted_at) "
+            "VALUES (1, 1, 100, NULL, 500, '', 'Alice', "
+            "'set up a vm on ubuntu', '2026-01-01T00:00:00+00:00', NULL, "
+            "'https://x/1', NULL, NULL, NULL, 0, "
+            "'2026-01-01T00:00:00+00:00', 0, NULL)"
+        )
+        await first.close()
+    finally:
+        migrations_mod.MIGRATIONS = original
+
+    # Upgrading to V6 builds the FTS index over the pre-existing row.
+    second = Database(path)
+    await second.connect()
+    assert await MigrationRunner(second).migrate() == latest_version()
+    row = await second.fetchone(
+        "SELECT rowid FROM archived_messages_fts "
+        "WHERE archived_messages_fts MATCH ?",
+        ('"vm" AND "ubuntu"',),
+    )
+    assert row is not None
     await second.close()
 
 
