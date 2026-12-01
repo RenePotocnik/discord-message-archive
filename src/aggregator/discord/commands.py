@@ -94,6 +94,7 @@ class AggregatorGroup(app_commands.Group):
             f"Mode: {config.mode}\n"
             f"Inactivity minutes: {config.inactivity_minutes}\n"
             f"Max message length: {config.max_length}\n"
+            f"Archive: {'enabled' if config.archive_enabled else 'disabled'}\n"
             f"Included: {include_text}\n"
             f"Excluded: {len(excluded)} channel(s)",
             ephemeral=True,
@@ -211,6 +212,63 @@ class AggregatorGroup(app_commands.Group):
         )
         await interaction.response.send_message(
             f"Max message length set to {length} character(s).",
+            ephemeral=True,
+        )
+
+    @app_commands.command(
+        name="archive-enable",
+        description="Enable local archiving of every eligible message.",
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def archive_enable(self, interaction: discord.Interaction) -> None:
+        guild_id = interaction.guild_id
+        if guild_id is None:
+            await interaction.response.send_message(
+                "This command can only be used in a server.", ephemeral=True
+            )
+            return
+        await self.config_repo.set_archive_enabled(guild_id, True)
+        logger.info(
+            "config_change",
+            extra={
+                "event": "config",
+                "guild_id": guild_id,
+                "field": "archive_enabled",
+            },
+        )
+        await interaction.response.send_message(
+            "Local archiving enabled. New eligible messages are stored "
+            "locally; use `python -m aggregator backup` to snapshot them.",
+            ephemeral=True,
+        )
+
+    @app_commands.command(
+        name="archive-disable",
+        description="Stop archiving new messages locally.",
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def archive_disable(self, interaction: discord.Interaction) -> None:
+        guild_id = interaction.guild_id
+        if guild_id is None:
+            await interaction.response.send_message(
+                "This command can only be used in a server.", ephemeral=True
+            )
+            return
+        await self.config_repo.set_archive_enabled(guild_id, False)
+        logger.info(
+            "config_change",
+            extra={
+                "event": "config",
+                "guild_id": guild_id,
+                "field": "archive_enabled",
+            },
+        )
+        await interaction.response.send_message(
+            "Local archiving disabled. Already archived messages are kept.",
             ephemeral=True,
         )
 

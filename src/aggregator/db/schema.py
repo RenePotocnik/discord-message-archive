@@ -99,12 +99,52 @@ V4_MIGRATION = [
     """,
 ]
 
+# V5: local archiving — opt-in archive flag plus the archived_messages table
+# that persists the full, untruncated content of every eligible message (the
+# local-backup payload).
+V5_MIGRATION = [
+    """
+    ALTER TABLE guild_config ADD COLUMN archive_enabled INTEGER NOT NULL DEFAULT 0;
+    """,
+    """
+    CREATE TABLE archived_messages (
+        message_id          INTEGER PRIMARY KEY,
+        guild_id            INTEGER NOT NULL,
+        channel_id          INTEGER NOT NULL,
+        thread_id           INTEGER,
+        author_id           INTEGER NOT NULL,
+        author_username     TEXT NOT NULL,
+        author_display_name TEXT NOT NULL,
+        content             TEXT NOT NULL,
+        created_at          TEXT NOT NULL,
+        edited_at           TEXT,
+        jump_url            TEXT NOT NULL,
+        attachments_json    TEXT,
+        embeds_json         TEXT,
+        stickers_json       TEXT,
+        message_type        INTEGER,
+        archived_at         TEXT NOT NULL,
+        is_deleted          INTEGER NOT NULL DEFAULT 0,
+        deleted_at          TEXT
+    );
+    """,
+    """
+    CREATE INDEX idx_archived_guild_channel
+        ON archived_messages (guild_id, channel_id);
+    """,
+    """
+    CREATE INDEX idx_archived_author
+        ON archived_messages (guild_id, author_id);
+    """,
+]
+
 # Ordered migration registry. Add new versions here as the schema evolves.
 MIGRATIONS: dict[int, list[str]] = {
     1: V1_MIGRATION,
     2: V2_MIGRATION,
     3: V3_MIGRATION,
     4: V4_MIGRATION,
+    5: V5_MIGRATION,
 }
 
 

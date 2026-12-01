@@ -61,6 +61,22 @@ def _parse_positive_int(env: Mapping[str, str], name: str, default: int) -> int:
     return value
 
 
+def load_paths(env: Mapping[str, str] | None = None) -> tuple[Path, Path]:
+    """Return ``(database_path, attachments_dir)`` without requiring a token.
+
+    Used by offline commands such as ``python -m aggregator backup`` that do
+    not connect to Discord.
+    """
+
+    if env is None:
+        load_dotenv()
+        env = os.environ
+
+    database_path = Path(_get(env, "DATABASE_PATH", DEFAULT_DATABASE_PATH))
+    attachments_dir = Path(_get(env, "ATTACHMENTS_DIR", DEFAULT_ATTACHMENTS_DIR))
+    return database_path, attachments_dir
+
+
 def load_config(env: Mapping[str, str] | None = None) -> AppConfig:
     """Build an :class:`AppConfig` from environment variables.
 

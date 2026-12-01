@@ -34,6 +34,8 @@ def test_group_registers_expected_commands(config_repo) -> None:
         "set-mode",
         "set-quiet-minutes",
         "set-max-length",
+        "archive-enable",
+        "archive-disable",
     }
 
 

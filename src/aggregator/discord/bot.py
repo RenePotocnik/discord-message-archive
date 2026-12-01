@@ -11,8 +11,10 @@ from ..config import AppConfig
 from ..db.connection import Database
 from ..db.migrations import MigrationRunner
 from ..repository.activity_repo import ActivityRepository
+from ..repository.archive_repo import ArchiveRepository
 from ..repository.config_repo import ConfigRepository
 from ..repository.processed_repo import ProcessedRepository
+from ..services.archive import ArchiveService
 from ..services.forwarding import ForwardingService
 from ..services.inactivity import InactivityService
 from .commands import AggregatorGroup
@@ -41,8 +43,10 @@ class AggregatorBot(commands.Bot):
         self.config_repo: ConfigRepository | None = None
         self.processed_repo: ProcessedRepository | None = None
         self.activity_repo: ActivityRepository | None = None
+        self.archive_repo: ArchiveRepository | None = None
         self.forwarding: ForwardingService | None = None
         self.inactivity: InactivityService | None = None
+        self.archive: ArchiveService | None = None
         self._commands_synced = False
 
     async def setup_hook(self) -> None:
@@ -52,11 +56,13 @@ class AggregatorBot(commands.Bot):
         self.config_repo = ConfigRepository(self.db)
         self.processed_repo = ProcessedRepository(self.db)
         self.activity_repo = ActivityRepository(self.db)
+        self.archive_repo = ArchiveRepository(self.db)
         self.forwarding = ForwardingService(self.processed_repo)
         self.inactivity = InactivityService(self.db, self.activity_repo)
+        self.archive = ArchiveService(self.archive_repo)
 
         events = MessageEventHandler(
-            self, self.config_repo, self.forwarding, self.inactivity
+            self, self.config_repo, self.forwarding, self.inactivity, self.archive
         )
         self.add_listener(events.on_message, "on_message")
 

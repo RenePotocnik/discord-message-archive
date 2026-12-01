@@ -1,4 +1,4 @@
-"""Gateway event handlers (V1: ``on_message`` forwarding pipeline)."""
+"""Gateway event handlers (forwarding + V3 local archiving pipeline)."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Any
 import discord
 
 from ..repository.config_repo import ConfigRepository
+from ..services.archive import ArchiveService
 from ..services.eligibility import MonitorConfig, should_monitor
 from ..services.forwarding import ForwardingService
 from ..services.inactivity import InactivityService
@@ -36,11 +37,13 @@ class MessageEventHandler:
         config_repo: ConfigRepository,
         forwarding: ForwardingService,
         inactivity: InactivityService,
+        archive: ArchiveService | None = None,
     ) -> None:
         self.bot = bot
         self.config_repo = config_repo
         self.forwarding = forwarding
         self.inactivity = inactivity
+        self.archive = archive
 
     async def on_message(self, message: Any) -> None:
         try:
@@ -95,6 +98,23 @@ class MessageEventHandler:
         )
         if not should_monitor(message.channel, monitor_cfg, getattr(guild, "me", None)):
             return
+
+        # V3 local archive: persist every eligible message, even ones the
+        # inactivity mode below will suppress. Runs before forwarding so the
+        # backup stays complete; a failure here must not block forwarding.
+        if self.archive is not None and config.archive_enabled:
+            try:
+                await self.archive.archive(message)
+            except Exception:  # noqa: BLE001 - archive failure is isolated
+                logger.exception(
+                    "archive_error",
+                    extra={
+                        "event": "archive",
+                        "guild_id": guild_id,
+                        "channel_id": getattr(message.channel, "id", None),
+                        "message_id": getattr(message, "id", None),
+                    },
+                )
 
         # Resolve the destination and forward (dedup happens inside).
         destination = self.bot.get_channel(config.destination_channel_id)

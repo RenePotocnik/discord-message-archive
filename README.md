@@ -2,7 +2,8 @@
 
 A Discord bot that gathers messages from selected channels into one destination
 channel per server, so important conversations don't get lost across a busy
-server. A later milestone will also archive message history locally.
+server. It also archives message history locally, so the archive doubles as a
+durable backup of the server's important conversations.
 
 It uses only the official Discord Bot API — no self-bots, user tokens, or
 browser automation — and keeps all data on your own machine.
@@ -56,6 +57,34 @@ link and author prefix:
 /aggregator set-max-length 500   # forward at most 500 content characters
 ```
 
+### Local archive & backup
+
+Archiving is **off by default**. Enable it per server with:
+
+```text
+/aggregator archive-enable    # start storing new eligible messages locally
+/aggregator archive-disable   # stop storing new messages (existing rows are kept)
+```
+
+When enabled, **every eligible message is archived** — the full, untruncated
+content plus metadata (author, channel/thread, timestamps, jump link) — even
+messages that inactivity mode suppresses from forwarding. Archiving starts
+when enabled; there is no historical backfill. Attachment downloads are not
+implemented yet, so only message content and metadata are stored.
+
+The archive lives in the SQLite database (`DATABASE_PATH`, default
+`./data/aggregator.db`). To back it up, write a consistent snapshot of the
+live database:
+
+```bash
+python -m aggregator backup --out ./data/backup
+# -> ./data/backup/aggregator.db
+```
+
+The snapshot is created with SQLite's `VACUUM INTO`, so it is transactionally
+consistent even while the bot is running. To **restore**, stop the bot,
+replace `DATABASE_PATH` with the snapshot file, and start the bot again.
+
 ## What you need to create the bot
 
 - A Discord account and a server to test in.
@@ -79,7 +108,10 @@ link and author prefix:
   `/aggregator set-quiet-minutes`, 15 minutes minimum).
 - **Phase 3 (done):** Docker deployment — container image and Compose setup
   with auto-restart (see [Running with Docker](#running-with-docker)).
-- **Planned:** local archiving (V3).
+- **Phase 4 (done):** local archiving — opt-in archive of every eligible
+  message (full content + metadata, including inactivity-suppressed ones) and
+  a `python -m aggregator backup` snapshot command (see
+  [Local archive & backup](#local-archive--backup)).
 
 ## Quick start
 

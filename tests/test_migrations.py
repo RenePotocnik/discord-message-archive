@@ -17,6 +17,7 @@ async def test_fresh_db_applies_all_migrations(db: Database) -> None:
         "excluded_channels",
         "channel_activity",
         "processed_messages",
+        "archived_messages",
     ):
         row = await db.fetchone(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",

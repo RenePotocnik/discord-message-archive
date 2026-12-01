@@ -57,7 +57,7 @@ class ConfigRepository:
     async def get(self, guild_id: int) -> GuildConfig | None:
         row = await self.db.fetchone(
             "SELECT guild_id, destination_channel_id, created_at, updated_at, "
-            "mode, inactivity_minutes, max_length "
+            "mode, inactivity_minutes, max_length, archive_enabled "
             "FROM guild_config WHERE guild_id = ?",
             (guild_id,),
         )
@@ -71,6 +71,7 @@ class ConfigRepository:
             mode=str(row[4]),
             inactivity_minutes=int(row[5]),
             max_length=int(row[6]),
+            archive_enabled=bool(row[7]),
         )
 
     async def ensure(self, guild_id: int) -> GuildConfig:
@@ -122,6 +123,14 @@ class ConfigRepository:
             "UPDATE guild_config SET max_length = ?, updated_at = ? "
             "WHERE guild_id = ?",
             (length, utcnow_iso(), guild_id),
+        )
+
+    async def set_archive_enabled(self, guild_id: int, enabled: bool) -> None:
+        await self.ensure(guild_id)
+        await self.db.execute(
+            "UPDATE guild_config SET archive_enabled = ?, updated_at = ? "
+            "WHERE guild_id = ?",
+            (1 if enabled else 0, utcnow_iso(), guild_id),
         )
 
     async def included_ids(self, guild_id: int) -> set[int]:

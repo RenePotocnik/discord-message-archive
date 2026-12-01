@@ -14,6 +14,31 @@ class GuildConfig:
     mode: str = "full"  # "full" | "first_after_inactivity"
     inactivity_minutes: int = 120
     max_length: int = 1000
+    archive_enabled: bool = False
+
+
+@dataclass(frozen=True)
+class ArchivedMessage:
+    """A persisted archive row (V3 local backup payload)."""
+
+    message_id: int
+    guild_id: int
+    channel_id: int
+    thread_id: int | None
+    author_id: int
+    author_username: str
+    author_display_name: str
+    content: str
+    created_at: str
+    edited_at: str | None
+    jump_url: str
+    attachments_json: str | None
+    embeds_json: str | None
+    stickers_json: str | None
+    message_type: int | None
+    archived_at: str
+    is_deleted: int = 0
+    deleted_at: str | None = None
 
 
 @dataclass(frozen=True)
