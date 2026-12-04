@@ -30,6 +30,19 @@ actually watch. Because everything runs locally, your history stays yours.
    are changed with `/aggregator` commands; they survive restarts. A
    processed-messages table prevents duplicates on reconnects.
 
+### Viewing the channel lists
+
+To see exactly which channels are in the include and exclude lists (resolved to
+channel names where the bot can see them, otherwise shown as a raw ID):
+
+```text
+/aggregator channels
+```
+
+The reply lists the included channels first (or "none" if the include list is
+empty, meaning all eligible channels are monitored) and then the excluded
+channels.
+
 ### Inactivity mode
 
 By default every eligible message is forwarded. Server admins can switch to

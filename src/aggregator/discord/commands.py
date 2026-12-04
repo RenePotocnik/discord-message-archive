@@ -101,6 +101,44 @@ class AggregatorGroup(app_commands.Group):
         )
 
     @app_commands.command(
+        name="channels",
+        description="Show all channels in the include and exclude lists.",
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def channels(self, interaction: discord.Interaction) -> None:
+        guild_id = interaction.guild_id
+        if guild_id is None:
+            await interaction.response.send_message(
+                "This command can only be used in a server.", ephemeral=True
+            )
+            return
+
+        included = await self.config_repo.included_ids(guild_id)
+        excluded = await self.config_repo.excluded_ids(guild_id)
+
+        client = getattr(interaction, "client", None)
+
+        def _label(channel_id: int) -> str:
+            channel = client.get_channel(channel_id) if client is not None else None
+            if channel is not None:
+                return _channel_label(channel)
+            return f"<#{channel_id}> ({channel_id})"
+
+        def _section(title: str, ids: set[int]) -> str:
+            if not ids:
+                return f"{title}: none"
+            lines = "\n".join(f"- {_label(cid)}" for cid in sorted(ids))
+            return f"{title} ({len(ids)}):\n{lines}"
+
+        await interaction.response.send_message(
+            f"{_section('Included channels', included)}\n"
+            f"{_section('Excluded channels', excluded)}",
+            ephemeral=True,
+        )
+
+    @app_commands.command(
         name="set-mode", description="Set how messages are forwarded."
     )
     @_GUILD_ONLY
