@@ -12,6 +12,12 @@ services:
     build: .
     image: discord-message-archive:latest
     restart: unless-stopped
+    # Pin explicit resolvers so the container does not inherit stale upstream
+    # DNS servers from the host's /etc/resolv.conf (which can change after the
+    # container is created, breaking name resolution until it is recreated).
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
     # Run as the host user so the bind-mounted ./data (owned by that user) is
     # writable. Defaults to 1000:1000; override by exporting UID/GID or setting
     # them in .env if your host account uses different ids (see README).
