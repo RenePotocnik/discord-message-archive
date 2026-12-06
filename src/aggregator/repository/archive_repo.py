@@ -59,6 +59,42 @@ class ArchiveRepository:
         )
         return row is not None
 
+    async def update_content(
+        self, message_id: int, content: str, edited_at: str
+    ) -> bool:
+        """Update content in place; return True if a row was changed.
+
+        The V6 FTS update trigger reindexes the row automatically.
+        """
+
+        cursor = await self.db.execute(
+            "UPDATE archived_messages SET content = ?, edited_at = ? "
+            "WHERE message_id = ?",
+            (content, edited_at, message_id),
+        )
+        return cursor.rowcount > 0
+
+    async def mark_deleted(self, message_id: int, deleted_at: str) -> bool:
+        """Flag a single archived message as deleted; return True if changed."""
+
+        cursor = await self.db.execute(
+            "UPDATE archived_messages SET is_deleted = 1, deleted_at = ? "
+            "WHERE message_id = ?",
+            (deleted_at, message_id),
+        )
+        return cursor.rowcount > 0
+
+    async def mark_deleted_many(
+        self, message_ids: list[int], deleted_at: str
+    ) -> int:
+        """Flag many archived messages as deleted; return the number changed."""
+
+        changed = 0
+        for message_id in message_ids:
+            if await self.mark_deleted(message_id, deleted_at):
+                changed += 1
+        return changed
+
     async def get(self, message_id: int) -> ArchivedMessage | None:
         row = await self.db.fetchone(
             "SELECT message_id, guild_id, channel_id, thread_id, author_id, "

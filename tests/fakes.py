@@ -108,6 +108,46 @@ class RecordingDestination:
         self.sent.append((content, kwargs))
 
 
+@dataclass
+class FakeForwardedMessage:
+    """A fake message returned by ``send``; records ``edit`` calls."""
+
+    id: int
+    content: str = ""
+    edits: list[str] = field(default_factory=list)
+
+    async def edit(self, content: str, **kwargs: Any) -> "FakeForwardedMessage":
+        self.content = content
+        self.edits.append(content)
+        return self
+
+
+class ForwardingDestination:
+    """A fake destination channel that returns persistable forwarded messages.
+
+    ``send`` mints a :class:`FakeForwardedMessage` with a fresh id (recorded in
+    ``messages``); ``fetch_message`` returns it later, mirroring the
+    ``forwarded_message_id`` round-trip the V7 sync relies on.
+    """
+
+    def __init__(self, start_id: int = 9000) -> None:
+        self.sent: list[tuple[str, dict[str, Any]]] = []
+        self.messages: dict[int, FakeForwardedMessage] = {}
+        self.fetch_calls: list[int] = []
+        self._next_id = start_id
+
+    async def send(self, content: str, **kwargs: Any) -> FakeForwardedMessage:
+        self.sent.append((content, kwargs))
+        message = FakeForwardedMessage(id=self._next_id, content=content)
+        self.messages[self._next_id] = message
+        self._next_id += 1
+        return message
+
+    async def fetch_message(self, message_id: int) -> FakeForwardedMessage:
+        self.fetch_calls.append(message_id)
+        return self.messages[message_id]
+
+
 class FailingDestination:
     """A fake channel whose ``send`` always raises."""
 

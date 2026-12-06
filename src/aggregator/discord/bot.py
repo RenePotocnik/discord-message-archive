@@ -75,6 +75,7 @@ class AggregatorBot(commands.Bot):
             self.inactivity,
             self.archive,
             self.search,
+            self.processed_repo,
         )
         self.message_handler = events
 
@@ -126,6 +127,26 @@ class AggregatorBot(commands.Bot):
             await handler.handle(message)
         if not mentioned:
             await super().on_message(message)
+
+    async def on_raw_message_edit(self, payload: discord.RawMessageUpdateEvent) -> None:
+        """Dispatch a raw message edit (archive + forwarded copy)."""
+
+        if self.message_handler is not None:
+            await self.message_handler.handle_edit(payload)
+
+    async def on_raw_message_delete(self, payload: discord.RawMessageDeleteEvent) -> None:
+        """Dispatch a raw single-message delete."""
+
+        if self.message_handler is not None:
+            await self.message_handler.handle_delete(payload)
+
+    async def on_raw_bulk_message_delete(
+        self, payload: discord.RawBulkMessageDeleteEvent
+    ) -> None:
+        """Dispatch a raw bulk-message delete."""
+
+        if self.message_handler is not None:
+            await self.message_handler.handle_bulk_delete(payload)
 
     async def close(self) -> None:
         await super().close()

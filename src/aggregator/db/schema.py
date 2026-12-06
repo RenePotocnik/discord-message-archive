@@ -202,6 +202,14 @@ V6_MIGRATION = [
     """,
 ]
 
+# V7: track the destination message id of a forward, so later edits/deletes of
+# the source message can be applied to the forwarded copy.
+V7_MIGRATION = [
+    """
+    ALTER TABLE processed_messages ADD COLUMN forwarded_message_id INTEGER;
+    """,
+]
+
 # Ordered migration registry. Add new versions here as the schema evolves.
 MIGRATIONS: dict[int, list[str]] = {
     1: V1_MIGRATION,
@@ -210,6 +218,7 @@ MIGRATIONS: dict[int, list[str]] = {
     4: V4_MIGRATION,
     5: V5_MIGRATION,
     6: V6_MIGRATION,
+    7: V7_MIGRATION,
 }
 
 

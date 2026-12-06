@@ -57,3 +57,4 @@ class ProcessedMessage:
     first_seen_at: str
     forward_status: str
     forwarded_at: str | None
+    forwarded_message_id: int | None = None

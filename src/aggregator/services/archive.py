@@ -113,3 +113,54 @@ class ArchiveService:
             },
         )
         return inserted
+
+    async def get(self, message_id: int) -> ArchivedMessage | None:
+        """Return the archived row for ``message_id``, if any."""
+
+        return await self.repo.get(message_id)
+
+    async def update_content(
+        self, message_id: int, content: str, edited_at: str
+    ) -> bool:
+        """Update an archived message's content in place (edit)."""
+
+        changed = await self.repo.update_content(message_id, content, edited_at)
+        logger.info(
+            "archive_edit",
+            extra={
+                "event": "archive",
+                "message_id": message_id,
+                "outcome": "updated" if changed else "missing",
+            },
+        )
+        return changed
+
+    async def mark_deleted(self, message_id: int, deleted_at: str) -> bool:
+        """Flag an archived message as deleted (content retained)."""
+
+        changed = await self.repo.mark_deleted(message_id, deleted_at)
+        logger.info(
+            "archive_delete",
+            extra={
+                "event": "archive",
+                "message_id": message_id,
+                "outcome": "deleted" if changed else "missing",
+            },
+        )
+        return changed
+
+    async def mark_deleted_many(
+        self, message_ids: list[int], deleted_at: str
+    ) -> int:
+        """Flag many archived messages as deleted; return the count changed."""
+
+        changed = await self.repo.mark_deleted_many(message_ids, deleted_at)
+        logger.info(
+            "archive_bulk_delete",
+            extra={
+                "event": "archive",
+                "count": len(message_ids),
+                "changed": changed,
+            },
+        )
+        return changed

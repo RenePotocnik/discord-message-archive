@@ -80,22 +80,54 @@ def build_forward_text(message: Any, limit: int = DEFAULT_FORWARD_LIMIT) -> str:
     ``limit`` (it only ever gives way to Discord's hard 2000-char ceiling).
     """
 
-    limit = clamp_limit(limit)
-    author = discord.utils.escape_markdown(str(message.author.display_name))
+    return build_forward_text_from_parts(
+        getattr(getattr(message, "author", None), "display_name", "") or "",
+        getattr(message, "content", "") or "",
+        getattr(message, "jump_url", "") or "",
+        limit,
+        list(getattr(message, "attachments", None) or []),
+    )
 
-    raw = getattr(message, "content", "") or ""
+
+def build_forward_text_from_parts(
+    author: str,
+    content: str,
+    jump_url: str,
+    limit: int = DEFAULT_FORWARD_LIMIT,
+    attachments: list[Any] | None = None,
+) -> str:
+    """Build forward text from explicit parts (used when re-rendering edits).
+
+    Mirrors :func:`build_forward_text` exactly, but takes the raw author name,
+    content, jump URL and attachments instead of a message object, so an edited
+    or deleted message can be re-rendered from its archived row.
+    """
+
+    limit = clamp_limit(limit)
+    escaped_author = discord.utils.escape_markdown(str(author or ""))
+
+    raw = content or ""
     truncated = len(raw) > limit
     body = raw[:limit].strip()
-    attachments = list(getattr(message, "attachments", None) or [])
-    if not body and attachments:
-        body = _attachment_line(attachments)
+    atts = list(attachments or [])
+    if not body and atts:
+        body = _attachment_line(atts)
         truncated = False  # the attachment line is not a content truncation
 
     ellipsis = "..." if truncated and body else ""
     if ellipsis:
         body += ellipsis
 
-    return _assemble(author, body, str(getattr(message, "jump_url", "") or ""), ellipsis)
+    return _assemble(escaped_author, body, str(jump_url or ""), ellipsis)
+
+
+def strike_through(text: str, limit: int = MAX_MESSAGE_LEN) -> str:
+    """Wrap ``text`` in Discord strikethrough, clamped to ``limit`` chars."""
+
+    if len(text) + 4 <= limit:
+        return f"~~{text}~~"
+    keep = max(0, limit - 4)
+    return f"~~{text[:keep]}~~"
 
 
 def build_search_result_text(
@@ -123,7 +155,15 @@ def build_search_result_text(
     if ellipsis:
         body += ellipsis
 
-    return _assemble(author, body, str(getattr(message, "jump_url", "") or ""), ellipsis)
+    result = _assemble(author, body, str(getattr(message, "jump_url", "") or ""), ellipsis)
+
+    if getattr(message, "is_deleted", 0):
+        prefix = "`deleted` "
+        if len(result) + len(prefix) > MAX_MESSAGE_LEN:
+            result = result[: MAX_MESSAGE_LEN - len(prefix)]
+        result = prefix + result
+
+    return result
 
 
 def chunk_texts(texts: list[str], limit: int = MAX_MESSAGE_LEN) -> list[str]:

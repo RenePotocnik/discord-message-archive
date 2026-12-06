@@ -32,11 +32,17 @@ class ProcessedRepository:
         )
         return cursor.rowcount > 0
 
-    async def mark_sent(self, message_id: int, forwarded_at: str) -> None:
+    async def mark_sent(
+        self,
+        message_id: int,
+        forwarded_at: str,
+        forwarded_message_id: int | None = None,
+    ) -> None:
         await self.db.execute(
             "UPDATE processed_messages "
-            "SET forward_status = 'sent', forwarded_at = ? WHERE message_id = ?",
-            (forwarded_at, message_id),
+            "SET forward_status = 'sent', forwarded_at = ?, forwarded_message_id = ? "
+            "WHERE message_id = ?",
+            (forwarded_at, forwarded_message_id, message_id),
         )
 
     async def mark_failed(self, message_id: int) -> None:
@@ -55,8 +61,8 @@ class ProcessedRepository:
     async def get(self, message_id: int) -> ProcessedMessage | None:
         row = await self.db.fetchone(
             "SELECT message_id, guild_id, channel_id, first_seen_at, "
-            "forward_status, forwarded_at FROM processed_messages "
-            "WHERE message_id = ?",
+            "forward_status, forwarded_at, forwarded_message_id "
+            "FROM processed_messages WHERE message_id = ?",
             (message_id,),
         )
         if row is None:
@@ -68,4 +74,5 @@ class ProcessedRepository:
             first_seen_at=str(row[3]),
             forward_status=str(row[4]),
             forwarded_at=str(row[5]) if row[5] is not None else None,
+            forwarded_message_id=int(row[6]) if row[6] is not None else None,
         )

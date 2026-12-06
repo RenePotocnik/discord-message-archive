@@ -140,6 +140,10 @@ forwarded themselves, so they never show up in later searches.
 - Channel permissions:
   - **View Channel** + **Read Message History** on monitored channels.
   - **View Channel** + **Send Messages** on the destination channel.
+  - **Read Message History** on the destination channel is also recommended: it
+    lets the bot update forwarded copies when a source message is edited or
+    deleted after a restart (without it, copy updates are skipped and only the
+    local archive is kept in sync).
 - Python 3.12+ to run the bot, and a machine/host to keep it running.
 - The token supplied via the `DISCORD_TOKEN` environment variable (or `.env`).
 
@@ -159,6 +163,9 @@ forwarded themselves, so they never show up in later searches.
 - **Phase 5 (done):** full-text search — tag the bot (`@aggregator vm setup
   ubuntu`) to search the local archive; term-based matching ranked by relevance
   (see [Searching the archive](#searching-the-archive)).
+- **Phase 6 (done):** edits & deletions — edits update the archived content in
+  place and the forwarded copy; deletions flag the archive row (`` `deleted` ``
+  in search results) and strike through the forwarded message.
 
 ## Quick start
 

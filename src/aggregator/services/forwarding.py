@@ -71,7 +71,7 @@ class ForwardingService:
             message, self.max_len if max_len is None else max_len
         )
         try:
-            await destination.send(
+            sent = await destination.send(
                 text, allowed_mentions=discord.AllowedMentions.none()
             )
         except Exception as exc:  # noqa: BLE001 - per-message isolation
@@ -89,7 +89,12 @@ class ForwardingService:
             )
             return ForwardResult("failed", message_id)
 
-        await self.processed.mark_sent(message_id, utcnow_iso())
+        forwarded_message_id = getattr(sent, "id", None)
+        await self.processed.mark_sent(
+            message_id,
+            utcnow_iso(),
+            int(forwarded_message_id) if forwarded_message_id is not None else None,
+        )
         logger.info(
             "forward_sent",
             extra={
