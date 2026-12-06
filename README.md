@@ -29,6 +29,9 @@ actually watch. Because everything runs locally, your history stays yours.
 5. Per-server settings (destination, include/exclude lists) live in SQLite and
    are changed with `/aggregator` commands; they survive restarts. A
    processed-messages table prevents duplicates on reconnects.
+6. Edits and deletions are mirrored: an edited message updates the forwarded
+   copy and the archive, and a deleted message is struck through in the feed and
+   flagged in the archive and search results.
 
 ### Viewing the channel lists
 
@@ -129,6 +132,26 @@ was enabled (there is no historical backfill), and only within the server where
 you tagged the bot. The messages you use to tag the bot are **not** archived or
 forwarded themselves, so they never show up in later searches.
 
+### Edits & deletions
+
+Messages are often edited to add detail, and sometimes deleted. The bot keeps
+the forwarded feed and the local archive in sync with both:
+
+- **Edited message** — the forwarded copy in the destination channel is updated
+  in place, and the archived content is replaced with the new text (the archive
+  always reflects the latest version).
+- **Deleted message** — the forwarded copy is struck through (`~~like this~~`,
+  including the link), and the archived row is flagged as deleted. In search
+  results a deleted message is prefixed with `` `deleted` `` so it stands out;
+  its last content is still searchable.
+
+These updates happen live while the bot is running; edits and deletions that
+occur while it is offline are not picked up. To update forwarded copies after a
+restart, the bot needs **Read Message History** on the destination channel — if
+that permission is missing, the local archive is still kept in sync and only the
+forwarded copy is left as it was. Forwarded copies are kept in sync for messages
+that were archived.
+
 ## What you need to create the bot
 
 - A Discord account and a server to test in.
@@ -146,26 +169,6 @@ forwarded themselves, so they never show up in later searches.
     local archive is kept in sync).
 - Python 3.12+ to run the bot, and a machine/host to keep it running.
 - The token supplied via the `DISCORD_TOKEN` environment variable (or `.env`).
-
-## Status
-
-- **Phase 1 (done):** project skeleton, SQLite migrations, message forwarding,
-  and `/aggregator` configuration commands.
-- **Phase 2 (done):** inactivity mode — forward only the first message after a
-  configurable quiet window per channel (`/aggregator set-mode`,
-  `/aggregator set-quiet-minutes`, 15 minutes minimum).
-- **Phase 3 (done):** Docker deployment — container image and Compose setup
-  with auto-restart (see [Running with Docker](#running-with-docker)).
-- **Phase 4 (done):** local archiving — opt-in archive of every eligible
-  message (full content + metadata, including inactivity-suppressed ones) and
-  a `python -m aggregator backup` snapshot command (see
-  [Local archive & backup](#local-archive--backup)).
-- **Phase 5 (done):** full-text search — tag the bot (`@aggregator vm setup
-  ubuntu`) to search the local archive; term-based matching ranked by relevance
-  (see [Searching the archive](#searching-the-archive)).
-- **Phase 6 (done):** edits & deletions — edits update the archived content in
-  place and the forwarded copy; deletions flag the archive row (`` `deleted` ``
-  in search results) and strike through the forwarded message.
 
 ## Quick start
 
