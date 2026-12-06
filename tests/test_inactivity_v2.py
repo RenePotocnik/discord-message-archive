@@ -243,7 +243,7 @@ async def test_set_quiet_minutes_rejects_out_of_range(config_repo) -> None:
 
     config = await config_repo.get(1)
     assert config is None or config.inactivity_minutes == 120
-    assert "between" in interaction.response.messages[-1][0]
+    assert "at least" in interaction.response.messages[-1][0]
 
 
 async def test_status_reports_mode(config_repo) -> None:
@@ -272,12 +272,12 @@ def test_validate_mode_rejects(mode: str) -> None:
         validate_mode(mode)
 
 
-@pytest.mark.parametrize("minutes", [15, 120, 43200])
+@pytest.mark.parametrize("minutes", [1, 15, 120, 43200, 100000])
 def test_validate_minutes_accepts(minutes: int) -> None:
     assert validate_inactivity_minutes(minutes) == minutes
 
 
-@pytest.mark.parametrize("minutes", [0, -1, 14, 43201])
+@pytest.mark.parametrize("minutes", [0, -1])
 def test_validate_minutes_rejects(minutes: int) -> None:
     with pytest.raises(ConfigValidationError):
         validate_inactivity_minutes(minutes)

@@ -14,7 +14,6 @@ import discord
 from discord import app_commands
 
 from ..repository.config_repo import (
-    MAX_INACTIVITY_MINUTES,
     MAX_MAX_LENGTH,
     MIN_INACTIVITY_MINUTES,
     MIN_MAX_LENGTH,
@@ -190,10 +189,10 @@ class AggregatorGroup(app_commands.Group):
             )
             return
 
-        if not (MIN_INACTIVITY_MINUTES <= minutes <= MAX_INACTIVITY_MINUTES):
+        if minutes < MIN_INACTIVITY_MINUTES:
             await interaction.response.send_message(
-                f"Inactivity minutes must be between "
-                f"{MIN_INACTIVITY_MINUTES} and {MAX_INACTIVITY_MINUTES}.",
+                f"Inactivity minutes must be at least "
+                f"{MIN_INACTIVITY_MINUTES}.",
                 ephemeral=True,
             )
             return

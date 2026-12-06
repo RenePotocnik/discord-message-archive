@@ -6,10 +6,10 @@ from ..db.connection import Database
 from ..models import GuildConfig
 from ..util.time import utcnow_iso
 
-# Valid inactivity modes (stored form) and bounds for the quiet window.
+# Valid inactivity modes (stored form) and bounds for the quiet window. The
+# quiet window has a lower bound but no upper bound.
 VALID_MODES = frozenset({"full", "first_after_inactivity"})
-MIN_INACTIVITY_MINUTES = 15
-MAX_INACTIVITY_MINUTES = 720 * 60  # 720 hours expressed in minutes
+MIN_INACTIVITY_MINUTES = 1
 DEFAULT_INACTIVITY_MINUTES = 120
 
 # Bounds for the per-guild cap on forwarded message content length. The upper
@@ -33,10 +33,10 @@ def validate_mode(mode: str) -> str:
 
 
 def validate_inactivity_minutes(minutes: int) -> int:
-    if not (MIN_INACTIVITY_MINUTES <= minutes <= MAX_INACTIVITY_MINUTES):
+    if minutes < MIN_INACTIVITY_MINUTES:
         raise ConfigValidationError(
-            f"inactivity_minutes must be between {MIN_INACTIVITY_MINUTES} and "
-            f"{MAX_INACTIVITY_MINUTES}, got {minutes}"
+            f"inactivity_minutes must be at least {MIN_INACTIVITY_MINUTES}, "
+            f"got {minutes}"
         )
     return minutes
 

@@ -53,7 +53,7 @@ inactivity mode, which only forwards the **first message after a quiet window**:
 
 ```text
 /aggregator set-mode first-after-inactivity
-/aggregator set-quiet-minutes 120   # quiet period in minutes (15..43200, default 120)
+/aggregator set-quiet-minutes 120   # quiet period in minutes (min 1, default 120)
 ```
 
 While the quiet window is open, further messages in the same burst are
