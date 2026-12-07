@@ -385,3 +385,13 @@ async def test_non_mention_message_still_forwards(
     )
 
     assert len(destination.sent) == 1
+
+
+def test_search_result_wraps_mention_markup_in_code() -> None:
+    text = build_search_result_text(_row("hey <@123> there"))
+    assert "hey `<@123>` there" in text
+
+
+def test_search_result_keeps_plain_mention_text() -> None:
+    text = build_search_result_text(_row("hey @Pero there"))
+    assert "hey @Pero there" in text

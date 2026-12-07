@@ -202,3 +202,13 @@ class _Dest:
 
     def __init__(self, channel_id: int) -> None:
         self.id = channel_id
+
+
+async def test_forward_wraps_mention_markup_in_code(forwarding, make_message) -> None:
+    message = make_message(content="hey <@123> there")
+    destination = RecordingDestination()
+
+    await forwarding.forward(message, destination)
+
+    content, _ = destination.sent[0]
+    assert "hey `<@123>` there" in content

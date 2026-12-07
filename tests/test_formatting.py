@@ -5,6 +5,7 @@ from __future__ import annotations
 from aggregator.services.formatting import (
     MAX_MESSAGE_LEN,
     build_forward_text,
+    build_forward_text_from_parts,
     clamp_limit,
 )
 
@@ -111,3 +112,29 @@ def test_ellipsis_within_discord_ceiling() -> None:
     text = build_forward_text(message, limit=1900)
     assert len(text) <= MAX_MESSAGE_LEN
     assert text.endswith("...")
+
+
+def test_mention_markup_wrapped_in_code() -> None:
+    message = _message("hey <@123> and <@!456> and <@&789> and <#1>")
+    text = build_forward_text(message, limit=1000)
+    assert "hey `<@123>` and `<@!456>` and `<@&789>` and `<#1>`" in text
+
+
+def test_plain_mention_text_untouched() -> None:
+    message = _message("hey @Pero look")
+    text = build_forward_text(message, limit=1000)
+    assert "hey @Pero look" in text
+
+
+def test_from_parts_neutralizes_mentions() -> None:
+    text = build_forward_text_from_parts(
+        "Alice", "hi <@123> there", "https://x/j"
+    )
+    assert "hi `<@123>` there" in text
+
+
+def test_from_parts_keeps_plain_mention_text() -> None:
+    text = build_forward_text_from_parts(
+        "Alice", "hi @Pero there", "https://x/j"
+    )
+    assert "hi @Pero there" in text

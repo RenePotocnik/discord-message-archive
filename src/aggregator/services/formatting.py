@@ -2,13 +2,16 @@
 
 Produces an ordinary text message (never an embed) of at most 2000
 characters. Message content keeps its original Markdown; only the author
-name is escaped.
+name is escaped. Mention markup in the content (user, role and channel
+references) is wrapped in code spans so it is displayed as literal text
+instead of being rendered as a mention in the target channel.
 
 The content cap is configurable per guild via ``/aggregator set-max-length``.
 """
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import discord
@@ -23,6 +26,21 @@ DEFAULT_FORWARD_LIMIT = DEFAULT_MAX_LENGTH
 MIN_LIMIT = MIN_MAX_LENGTH
 MAX_LIMIT = MAX_MAX_LENGTH
 MAX_MESSAGE_LEN = 2000
+
+# Discord mention markup: user (`<@id>`, `<@!id>`), role (`<@&id>`)
+# and channel (`<#id>`) references.
+_MENTION_RE = re.compile(r"<@!?\d+>|<@[&]\d+>|<#[^>\s]*>")
+
+
+def neutralize_mentions(content: str) -> str:
+    """Wrap mention markup in code spans so it is not rendered as a mention.
+
+    Message content is copied verbatim into forwarded text, and Discord
+    clients render mention markup in a message as a mention even when the
+    send uses ``allowed_mentions=none()`` (that only suppresses the pings).
+    Surrounding the markup with backticks makes it display as literal text.
+    """
+    return _MENTION_RE.sub(lambda m: f"`{m.group(0)}`", content)
 
 
 def clamp_limit(limit: int) -> int:
@@ -78,6 +96,8 @@ def build_forward_text(message: Any, limit: int = DEFAULT_FORWARD_LIMIT) -> str:
     The content is truncated to ``limit`` characters; when truncation occurs
     an ellipsis (``...``) is appended. The ellipsis is *not* counted towards
     ``limit`` (it only ever gives way to Discord's hard 2000-char ceiling).
+    Mention markup in the content is wrapped in code spans (see
+    :func:`neutralize_mentions`).
     """
 
     return build_forward_text_from_parts(
@@ -101,12 +121,14 @@ def build_forward_text_from_parts(
     Mirrors :func:`build_forward_text` exactly, but takes the raw author name,
     content, jump URL and attachments instead of a message object, so an edited
     or deleted message can be re-rendered from its archived row.
+    Mention markup in the content is wrapped in code spans (see
+    :func:`neutralize_mentions`).
     """
 
     limit = clamp_limit(limit)
     escaped_author = discord.utils.escape_markdown(str(author or ""))
 
-    raw = content or ""
+    raw = neutralize_mentions(content or "")
     truncated = len(raw) > limit
     body = raw[:limit].strip()
     atts = list(attachments or [])
@@ -139,7 +161,8 @@ def build_search_result_text(
     ``author_display_name``, ``content`` and ``jump_url``). The content is
     truncated to ``limit`` characters (default 1900, leaving headroom under
     Discord's 2000-char ceiling for the link and author prefix); when truncation
-    occurs an ellipsis is appended.
+    occurs an ellipsis is appended. Mention markup in the content is wrapped
+    in code spans (see :func:`neutralize_mentions`).
     """
 
     limit = clamp_limit(limit)
@@ -147,7 +170,7 @@ def build_search_result_text(
         str(getattr(message, "author_display_name", "") or "")
     )
 
-    raw = str(getattr(message, "content", "") or "")
+    raw = neutralize_mentions(str(getattr(message, "content", "") or ""))
     truncated = len(raw) > limit
     body = raw[:limit].strip()
 

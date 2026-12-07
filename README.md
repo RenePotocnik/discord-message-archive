@@ -25,7 +25,9 @@ actually watch. Because everything runs locally, your history stays yours.
    and threads inherit their parent channel's rules.
 4. Eligible messages are forwarded to the destination as plain text with
    mentions disabled (author name escaped, content capped at a per-server
-   limit, itself capped at Discord's 2000 characters).
+   limit, itself capped at Discord's 2000 characters). Mention markup in
+   the content (e.g. `<@123>`) is wrapped in code blocks so the
+   destination channel does not render it as a mention.
 5. Per-server settings (destination, include/exclude lists) live in SQLite and
    are changed with `/aggregator` commands; they survive restarts. A
    processed-messages table prevents duplicates on reconnects.
@@ -117,7 +119,9 @@ but partial matches are still returned, so a search is never empty just because
 one word is missing. Results are ranked by relevance (SQLite FTS5 / BM25), and
 the bot replies in the channel with the top matches, each formatted as
 `{link to message} **{user}**: {content}` (content truncated to fit Discord's
-2000-character limit):
+2000-character limit). Mention markup in the content (e.g. `<@123>`) is
+wrapped in code blocks, so it is shown as literal text and not rendered as a
+mention:
 
 ```text
 https://discord.com/channels/1/2/1000 **Alice**: how to set up a vm on ubuntu

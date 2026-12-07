@@ -245,3 +245,25 @@ async def test_edit_delete_noop(
 
     assert await archive_repo.get(999) is None
     assert destination.fetch_calls == []
+
+
+async def test_forwarded_copy_neutralizes_mentions(
+    config_repo, forwarding, inactivity, processed_repo, make_message, make_guild
+) -> None:
+    guild = make_guild()
+    _, destination, _, _, handler = await _setup(
+        config_repo, forwarding, inactivity, processed_repo, guild
+    )
+    message = make_message(
+        message_id=1,
+        guild=guild,
+        channel=FakeChannel(id=100, type=TEXT),
+        content="hey <@123> there",
+    )
+    await handler.on_message(message)
+    forwarded_id = next(iter(destination.messages))
+
+    await handler.handle_edit(_edit_payload(1, "edited <@123> body"))
+
+    content = destination.messages[forwarded_id].content
+    assert "edited `<@123>` body" in content
