@@ -136,6 +136,27 @@ was enabled (there is no historical backfill), and only within the server where
 you tagged the bot. The messages you use to tag the bot are **not** archived or
 forwarded themselves, so they never show up in later searches.
 
+### Search user allowlist & blocklist
+
+By default every user in a server can search the archive. Server admins can
+restrict searching with an allowlist (only allowlisted users may search) and a
+blocklist (blocked users may never search). The blocklist takes priority: a
+user who is in both lists is blocked.
+
+```text
+/aggregator search-allow-add <user>     # only this user may search
+/aggregator search-allow-remove <user>  # stop restricting to this user
+/aggregator search-block-add <user>     # this user may never search
+/aggregator search-block-remove <user>  # stop blocking this user
+```
+
+The lists are per server and stored in SQLite, so they survive restarts. The
+`/aggregator status` command also shows the allowlist and blocklist sizes.
+
+When a user is not allowed to search, tagging the bot with a search query
+does not run the search; the bot replies that the user is not allowed to
+search the archive.
+
 ### Edits & deletions
 
 Messages are often edited to add detail, and sometimes deleted. The bot keeps

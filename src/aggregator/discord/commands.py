@@ -8,7 +8,7 @@ at runtime.
 from __future__ import annotations
 
 import logging
-from typing import Literal, Union
+from typing import Any, Literal, Union
 
 import discord
 from discord import app_commands
@@ -19,6 +19,7 @@ from ..repository.config_repo import (
     MIN_MAX_LENGTH,
     ConfigRepository,
 )
+from ..repository.search_user_repo import SearchUserRepository
 from ..services.eligibility import is_monitorable_type
 
 logger = logging.getLogger(__name__)
@@ -46,6 +47,20 @@ _GUILD_ONLY = app_commands.guild_only()
 _DEFAULT_PERMS = app_commands.default_permissions(manage_guild=True)
 
 
+def _extract_user_id(user: object) -> int | None:
+    """Return the id of a discord user/member-like object, or None."""
+
+    if user is None:
+        return None
+    user_id = getattr(user, "id", None)
+    if user_id is None:
+        return None
+    try:
+        return int(user_id)
+    except (TypeError, ValueError):
+        return None
+
+
 def _channel_label(channel: object) -> str:
     channel_id = getattr(channel, "id", "?")
     name = getattr(channel, "name", None) or getattr(channel, "parent", None)
@@ -53,14 +68,19 @@ def _channel_label(channel: object) -> str:
 
 
 class AggregatorGroup(app_commands.Group):
-    """Stateful command group bound to the config repository."""
+    """Stateful command group bound to the config and search-user repos."""
 
-    def __init__(self, config_repo: ConfigRepository) -> None:
+    def __init__(
+        self,
+        config_repo: ConfigRepository,
+        search_user_repo: SearchUserRepository | None = None,
+    ) -> None:
         super().__init__(
             name="aggregator",
             description="Configure cross-channel message aggregation.",
         )
         self.config_repo = config_repo
+        self.search_user_repo = search_user_repo
 
     @app_commands.command(name="status", description="Show aggregation settings.")
     @_GUILD_ONLY
@@ -75,10 +95,11 @@ class AggregatorGroup(app_commands.Group):
             return
 
         config = await self.config_repo.get(guild_id)
+        search_lines = await self._search_list_summary(guild_id)
         if config is None or config.destination_channel_id is None:
             await interaction.response.send_message(
                 "Aggregation is not configured. Set a destination with "
-                "`/aggregator destination`.",
+                "`/aggregator destination`.\n" + search_lines,
                 ephemeral=True,
             )
             return
@@ -95,9 +116,21 @@ class AggregatorGroup(app_commands.Group):
             f"Max message length: {config.max_length}\n"
             f"Archive: {'enabled' if config.archive_enabled else 'disabled'}\n"
             f"Included: {include_text}\n"
-            f"Excluded: {len(excluded)} channel(s)",
+            f"Excluded: {len(excluded)} channel(s)"
+            f"\n{search_lines}",
             ephemeral=True,
         )
+
+    async def _search_list_summary(self, guild_id: int) -> str:
+        """Describe the search allowlist/blocklist; "unconfigured" if absent."""
+
+        if self.search_user_repo is None:
+            return "Search allowlist: unconfigured\nSearch blocklist: unconfigured"
+        allowed = await self.search_user_repo.allowed_ids(guild_id)
+        blocked = await self.search_user_repo.blocked_ids(guild_id)
+        allow_text = "all users" if not allowed else f"{len(allowed)} user(s)"
+        block_text = "none" if not blocked else f"{len(blocked)} user(s)"
+        return f"Search allowlist: {allow_text}\nSearch blocklist: {block_text}"
 
     @app_commands.command(
         name="channels",
@@ -422,3 +455,131 @@ class AggregatorGroup(app_commands.Group):
         await interaction.response.send_message(
             f"Removed {_channel_label(channel)} from the exclude list.", ephemeral=True
         )
+
+    # --- Search user allowlist / blocklist ---------------------------------
+
+    @app_commands.command(
+        name="search-allow-add",
+        description="Allow the given user to search the archive.",
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def search_allow_add(
+        self, interaction: discord.Interaction, user: discord.User
+    ) -> None:
+        await self._set_search_user(interaction, user, adding=True, blocked=False)
+
+    @app_commands.command(
+        name="search-allow-remove",
+        description="Stop allowing the given user to search the archive.",
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def search_allow_remove(
+        self, interaction: discord.Interaction, user: discord.User
+    ) -> None:
+        await self._set_search_user(interaction, user, adding=False, blocked=False)
+
+    @app_commands.command(
+        name="search-block-add",
+        description="Block the given user from searching the archive.",
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def search_block_add(
+        self, interaction: discord.Interaction, user: discord.User
+    ) -> None:
+        await self._set_search_user(interaction, user, adding=True, blocked=True)
+
+    @app_commands.command(
+        name="search-block-remove",
+        description="Stop blocking the given user from searching the archive.",
+    )
+    @_GUILD_ONLY
+    @_DEFAULT_PERMS
+    @_MANAGE
+    async def search_block_remove(
+        self, interaction: discord.Interaction, user: discord.User
+    ) -> None:
+        await self._set_search_user(interaction, user, adding=False, blocked=True)
+
+    async def _set_search_user(
+        self,
+        interaction: discord.Interaction,
+        user: Any,
+        *,
+        adding: bool,
+        blocked: bool,
+    ) -> None:
+        """Shared implementation for the search allow/block add/remove commands."""
+
+        guild_id = interaction.guild_id
+        if guild_id is None:
+            await interaction.response.send_message(
+                "This command can only be used in a server.",
+                ephemeral=True,
+            )
+            return
+
+        if self.search_user_repo is None:
+            await interaction.response.send_message(
+                "Search user lists are not available.",
+                ephemeral=True,
+            )
+            return
+
+        user_id = _extract_user_id(user)
+        if user_id is None:
+            await interaction.response.send_message(
+                "A user is required.",
+                ephemeral=True,
+            )
+            return
+
+        if blocked:
+            members = await self.search_user_repo.blocked_ids(guild_id)
+            list_name = "blocklist"
+        else:
+            members = await self.search_user_repo.allowed_ids(guild_id)
+            list_name = "allowlist"
+        is_member = user_id in members
+
+        if not adding:
+            if not is_member:
+                await interaction.response.send_message(
+                    f"User {user_id} is not in the search {list_name}.",
+                    ephemeral=True,
+                )
+                return
+            if blocked:
+                await self.search_user_repo.remove_blocked(guild_id, user_id)
+            else:
+                await self.search_user_repo.remove_allowed(guild_id, user_id)
+            await interaction.response.send_message(
+                f"Removed user {user_id} from the search {list_name}.",
+                ephemeral=True,
+            )
+            return
+
+        if is_member:
+            await interaction.response.send_message(
+                f"User {user_id} is already in the search {list_name}.",
+                ephemeral=True,
+            )
+            return
+
+        if blocked:
+            await self.search_user_repo.add_blocked(guild_id, user_id)
+            await interaction.response.send_message(
+                f"Blocked user {user_id} from searching the archive.",
+                ephemeral=True,
+            )
+        else:
+            await self.search_user_repo.add_allowed(guild_id, user_id)
+            await interaction.response.send_message(
+                f"Allowed user {user_id} to search the archive.",
+                ephemeral=True,
+            )

@@ -9,6 +9,7 @@ import discord
 
 from ..repository.config_repo import ConfigRepository
 from ..repository.processed_repo import ProcessedRepository
+from ..repository.search_user_repo import SearchUserRepository
 from ..services.archive import ArchiveService
 from ..services.eligibility import MonitorConfig, should_monitor
 from ..services.formatting import (
@@ -54,6 +55,7 @@ class MessageEventHandler:
         archive: ArchiveService | None = None,
         search: SearchService | None = None,
         processed: ProcessedRepository | None = None,
+        search_access: SearchUserRepository | None = None,
     ) -> None:
         self.bot = bot
         self.config_repo = config_repo
@@ -62,6 +64,7 @@ class MessageEventHandler:
         self.archive = archive
         self.search = search
         self.processed = processed if processed is not None else forwarding.processed
+        self.search_access = search_access
 
     async def handle(self, message: Any) -> None:
         """Run the full message pipeline (filters, archive, forward; tag → search).
@@ -367,6 +370,34 @@ class MessageEventHandler:
         content = getattr(message, "content", "") or ""
         return f"<@{bot_id}>" in content or f"<@!{bot_id}>" in content
 
+    async def _search_access_allows(self, message: Any, guild_id: int) -> bool:
+        """Return whether the message author may search in ``guild_id``.
+
+        The blocklist wins over the allowlist. When no access repository is
+        wired (search access is not configured), every user is allowed.
+        The bot's own messages are not searches by a user, so they are
+        always allowed.
+        """
+
+        if self.search_access is None:
+            return True
+
+        author = getattr(message, "author", None)
+        user_id = getattr(author, "id", None)
+        if user_id is None:
+            return True
+
+        bot_user = getattr(self.bot, "user", None)
+        if bot_user is not None and user_id == getattr(bot_user, "id", None):
+            return True
+
+        try:
+            user_id = int(user_id)
+        except (TypeError, ValueError):
+            return True
+
+        return await self.search_access.can_search(guild_id, user_id)
+
     def _extract_search_query(self, message: Any) -> str:
         """Strip the bot mention(s) from the content, leaving the query."""
 
@@ -385,6 +416,16 @@ class MessageEventHandler:
             return
 
         guild_id = int(guild.id)
+
+        # Search access control: only allowlisted users may search (unless the
+        # allowlist is empty). The blocklist takes priority over the allowlist.
+        if not await self._search_access_allows(message, guild_id):
+            await channel.send(
+                "You are not allowed to search the archive.",
+                allowed_mentions=discord.AllowedMentions.none(),
+            )
+            return
+
         query = self._extract_search_query(message)
         if not query:
             await channel.send(

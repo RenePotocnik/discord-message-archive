@@ -48,6 +48,10 @@ def test_group_registers_expected_commands(config_repo) -> None:
         "set-max-length",
         "archive-enable",
         "archive-disable",
+        "search-allow-add",
+        "search-allow-remove",
+        "search-block-add",
+        "search-block-remove",
     }
 
 

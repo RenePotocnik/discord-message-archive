@@ -19,6 +19,8 @@ async def test_fresh_db_applies_all_migrations(db: Database) -> None:
         "processed_messages",
         "archived_messages",
         "archived_messages_fts",
+        "search_allowed_users",
+        "search_blocked_users",
     ):
         row = await db.fetchone(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",

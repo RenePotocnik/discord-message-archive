@@ -15,6 +15,7 @@ from ..repository.archive_repo import ArchiveRepository
 from ..repository.config_repo import ConfigRepository
 from ..repository.processed_repo import ProcessedRepository
 from ..repository.search_repo import SearchRepository
+from ..repository.search_user_repo import SearchUserRepository
 from ..services.archive import ArchiveService
 from ..services.forwarding import ForwardingService
 from ..services.inactivity import InactivityService
@@ -47,6 +48,7 @@ class AggregatorBot(commands.Bot):
         self.activity_repo: ActivityRepository | None = None
         self.archive_repo: ArchiveRepository | None = None
         self.search_repo: SearchRepository | None = None
+        self.search_user_repo: SearchUserRepository | None = None
         self.forwarding: ForwardingService | None = None
         self.inactivity: InactivityService | None = None
         self.archive: ArchiveService | None = None
@@ -63,6 +65,7 @@ class AggregatorBot(commands.Bot):
         self.activity_repo = ActivityRepository(self.db)
         self.archive_repo = ArchiveRepository(self.db)
         self.search_repo = SearchRepository(self.db)
+        self.search_user_repo = SearchUserRepository(self.db)
         self.forwarding = ForwardingService(self.processed_repo)
         self.inactivity = InactivityService(self.db, self.activity_repo)
         self.archive = ArchiveService(self.archive_repo)
@@ -76,10 +79,13 @@ class AggregatorBot(commands.Bot):
             self.archive,
             self.search,
             self.processed_repo,
+            search_access=self.search_user_repo,
         )
         self.message_handler = events
 
-        self.tree.add_command(AggregatorGroup(self.config_repo))
+        self.tree.add_command(
+            AggregatorGroup(self.config_repo, self.search_user_repo)
+        )
         logger.info("setup_complete", extra={"event": "startup"})
 
     async def sync_commands(self) -> None:

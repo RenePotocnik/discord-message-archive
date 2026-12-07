@@ -210,6 +210,28 @@ V7_MIGRATION = [
     """,
 ]
 
+# V8: per-guild user allow/block lists that gate who may search the archive.
+# The blocklist takes priority: a user in both lists is blocked. With an
+# empty allowlist every user may search (the blocklist still applies).
+V8_MIGRATION = [
+    """
+    CREATE TABLE search_allowed_users (
+        guild_id INTEGER NOT NULL,
+        user_id  INTEGER NOT NULL,
+        added_at TEXT NOT NULL,
+        PRIMARY KEY (guild_id, user_id)
+    );
+    """,
+    """
+    CREATE TABLE search_blocked_users (
+        guild_id INTEGER NOT NULL,
+        user_id  INTEGER NOT NULL,
+        added_at TEXT NOT NULL,
+        PRIMARY KEY (guild_id, user_id)
+    );
+    """,
+]
+
 # Ordered migration registry. Add new versions here as the schema evolves.
 MIGRATIONS: dict[int, list[str]] = {
     1: V1_MIGRATION,
@@ -219,6 +241,7 @@ MIGRATIONS: dict[int, list[str]] = {
     5: V5_MIGRATION,
     6: V6_MIGRATION,
     7: V7_MIGRATION,
+    8: V8_MIGRATION,
 }
 
 
